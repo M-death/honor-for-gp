@@ -35,7 +35,9 @@ function rpvPrep(d) {
   const rows = order.map((no, k) => {
     const en = ents.find(e => e.no === no) || {};
     return { no, k, b: { x: 0, y: 0, a: 0, v: 0 }, inp: { thr: 0, steer: 0, roll: 0, pitch: 0 }, col: en.colors || [PLAYER_STYLE.hull, PLAYER_STYLE.num], prof: { top: false },
-      name: en.name || null, cls: en.class || null, course: en.course || null, wake: [], gone: false, out: null, fin: null, flying: false, passed1M: false, laps: 0, rk: 0, land: land.get(no) || [] };
+      name: en.name || null, helmet: en.helmet || null, racerId: en.racerId || null,
+      body: en.body ? { sex: en.body.sex, height: en.body.heightCm, weight: en.body.weightKg } : null,   // d415: 3D draws the rider from the log (女子・身長→伏せ姿勢・ヘルメット)
+      cls: en.class || null, course: en.course || null, wake: [], gone: false, out: null, fin: null, flying: false, passed1M: false, laps: 0, rk: 0, land: land.get(no) || [] };
   });
   const c = H.conditions || {};
   const env = c.calm ? null : { wx: (c.windVec && c.windVec.wx) || 0, wy: (c.windVec && c.windVec.wy) || 0, rain: !!c.rain, wave: c.wave || 0, dir: c.dir, wind: c.wind || 0, cx: c.tideFlowVec ? c.tideFlowVec.cx : c.tideFlow || 0, cy: c.tideFlowVec ? c.tideFlowVec.cy : 0,

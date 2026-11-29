@@ -234,12 +234,16 @@ function recShot(kind, no) {
   if (D.key === key) return; D.key = key;
   if (no) fleet.focus = no;
   if (V) V.shot = kind === 'helmet' ? { kind, no, t0: performance.now(), side: no % 2 ? 1 : -1 } : null;
-  if (kind === 'top') { $('rpvCam').value = 'auto'; rpvCamSet('auto'); }
-  else rpvCamSet('v3:' + (kind === 'helmet' ? 'chase' : kind));
+  RPV.inShot = true;
+  try { if (kind === 'top') { if (!RPV.direct) $('rpvCam').value = 'auto'; rpvCamSet('auto'); }
+        else rpvCamSet('v3:' + (kind === 'helmet' ? 'chase' : kind)); }
+  finally { RPV.inShot = false; }
 }
 function recDirect(T) {
   const P = REC.P || RPV.P, V = window.View3D; if (!P || !V || V.error) return;
-  const D = REC.dir || (REC.dir = { key: '', until: -1e9, i: 0 });
+  let D = REC.dir || (REC.dir = { key: '', until: -1e9, i: 0, lastT: T });
+  if (Math.abs(T - (D.lastT ?? T)) > 1) { const k = D.key; D = REC.dir = { key: k, until: -1e9, i: 0, lastT: T }; }   // d416: a jump (the replay's seek bar) — plan again from here
+  D.lastT = T;
   const live = P.rows.filter(r => !r.gone && !r.out), rank = (fleet.rank || live).filter(r => !r.gone && !r.out), lead = rank[0] || live[0] || P.rows[0];
   if (!lead) return;
   // the six helmets, 1 s each from −20 s (only while they wait; a log that starts later just shows fewer)
@@ -265,4 +269,22 @@ function recIntro(g, W, H, u, box, r) {
   g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = `800 ${30 * u}px system-ui,sans-serif`; g.fillText(r.name || `${r.no}号艇`, x + 88 * u, y + 32 * u);
   g.fillStyle = '#cfe3ea'; g.font = `600 ${16 * u}px system-ui,sans-serif`; g.fillText(`${r.no}号艇${r.cls ? '　' + r.cls : ''}`, x + 88 * u, y + 62 * u);
 }
-{ const _g = rpvFrame; rpvFrame = dt => { if (REC.on && REC.view === 'auto' && REC.P) recDirect(RPV.t); _g(dt); }; }
+{ const _g = rpvFrame; rpvFrame = dt => { if ((REC.on && REC.view === 'auto' && REC.P) || (RPV.direct && RPV.on && !REC.on)) recDirect(RPV.t); _g(dt); }; }
+// d416 (まえ: 録画でないリプレイもオートカメラを選べるように): the replay's 視点 list gets 自動（中継風） (v3:direct, shown in 3D only like the other 3D views)
+{ const s = $('rpvCam');
+  if (s && ![...s.options].some(o => o.value === 'v3:direct')) { const o = document.createElement('option'); o.value = 'v3:direct'; o.textContent = '自動（中継風）'; s.insertBefore(o, s.firstChild); }
+  const _set = rpvCamSet;
+  rpvCamSet = v => {
+    if (!RPV.inShot) {
+      const V = window.View3D;
+      if (v === 'v3:direct') {
+        if (V && !V.error && RPV.on) { if (!RPV.direct) { RPV.direct = true; REC.dir = null; } $('rpvCam').value = 'v3:direct'; recDirect(RPV.t); return; }
+        v = 'follow'; $('rpvCam').value = v;
+      }
+      if (RPV.direct && !REC.on) { RPV.direct = false; REC.dir = null; if (V) V.shot = null; }
+    }
+    _set(v);
+  };
+  const _close = rpvClose;
+  rpvClose = () => { if (RPV.direct && !REC.on) { RPV.direct = false; REC.dir = null; if (window.View3D) View3D.shot = null; } _close(); };
+}
