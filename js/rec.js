@@ -7,7 +7,7 @@
    result). The sound: the same engines / water / clock pips, and the race BGM and goal fanfare when the player raced.
    It takes as long as the race: start −20 s to the end of the log (5 s after the race is decided ≈ when the result shows). */
 const REC = { on: false, mr: null, chunks: [], cv: null, g: null, dest: null, W: 1280, H: 720, pre: 20, warm: 1.2, tall: false, mime: '', url: null, ext: 'webm', ui: null, ind: null, view: '', no: 0, jk: null, jkI: 0, P: null, cancel: false };
-const REC_VIEWS = [['3d:chase', '3D 追尾'], ['3d:racer', '3D レーサー'], ['3d:top', '3D 上空'], ['2d:follow', '2D 追いかけ'], ['2d:auto', '2D 全艇']];
+const REC_VIEWS = [['auto', '自動（中継風）'], ['3d:chase', '3D 追尾'], ['3d:racer', '3D レーサー'], ['3d:top', '3D 上空'], ['2d:follow', '2D 追いかけ'], ['2d:auto', '2D 全艇']];   // d412: 自動 = recDirect below (3D only)
 function recMime() {
   if (typeof MediaRecorder === 'undefined') return null;
   for (const m of ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'])
@@ -63,7 +63,10 @@ async function recStart(view, no, msgEl) {
   const P = REC.P = RPV.P;
   // the view picked, and nothing else
   const V = window.View3D, [d, v] = view.split(':');
-  if (d === '3d' && V && !V.error) { if (v === 'top') { rpvDisp(true); $('rpvCam').value = 'follow'; rpvCamSet('follow'); } else { $('rpvCam').value = 'v3:' + v; rpvCamSet('v3:' + v); } }
+  REC.dir = null; if (V) V.shot = null;
+  if (d === 'auto' && V && !V.error) { rpvDisp(true); recDirect(Math.max(P.t0, -REC.pre)); }
+  else if (d === 'auto') { $('rpvCam').value = 'auto'; rpvCamSet('auto'); REC.view = '2d:auto'; }   // (no 3D: the 2D 全艇 camera)
+  else if (d === '3d' && V && !V.error) { if (v === 'top') { rpvDisp(true); $('rpvCam').value = 'follow'; rpvCamSet('follow'); } else { $('rpvCam').value = 'v3:' + v; rpvCamSet('v3:' + v); } }
   else { if (V && !V.error && V.mode !== '2d') V.setMode('2d'); $('rpvCam').value = v || 'follow'; rpvCamSet(v || 'follow'); }
   if (P.rows.some(r => r.no === no)) fleet.focus = no;
   // the player's boat drives the race BGM / fanfare (replay.js keeps BGM off otherwise)
@@ -100,7 +103,10 @@ async function recStart(view, no, msgEl) {
   REC.mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
   REC.mr.onstop = () => recDone();
   REC.mr.start(1000);
-  RPV.play = true; RPV.rate = 1; $('rpvRate').value = '1';
+  // d413: the same clock as the replay app's full render (−20 s … the last log frame): a log that starts later holds its first frame until then
+  const hold = Math.max(0, P.t0 + REC.pre);
+  RPV.rate = 1; $('rpvRate').value = '1';
+  if (hold > 0) { REC.holding = true; setTimeout(() => { REC.holding = false; if (REC.on) RPV.play = true; }, hold * 1000); } else RPV.play = true;
 }
 // the game's sound into the recording too (the speakers keep it)
 function recTapAudio(on) {
@@ -131,7 +137,7 @@ function recCompose() {
   recHud(g, W, H);
   if (REC.mr && REC.mr.state === 'recording') {
     const P = REC.P, el = $('recT'); if (el) el.textContent = `録画中 ${fmtClock(RPV.t - Math.max(P.t0, -REC.pre))} / ${fmtClock(P.t1 - Math.max(P.t0, -REC.pre))}`;
-    if (RPV.t >= P.t1 - 1e-6 || !RPV.play) setTimeout(() => { if (REC.mr && REC.mr.state === 'recording') REC.mr.stop(); }, 400);   // the last frames, then stop
+    if (RPV.t >= P.t1 - 1e-6 || (!RPV.play && !REC.holding)) setTimeout(() => { if (REC.mr && REC.mr.state === 'recording') REC.mr.stop(); }, 1000 / 60);   // d413: one more frame, then stop (the replay app ends at the last log frame + 1/fps)
   }
 }
 const fmtClock = s => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -152,8 +158,9 @@ function recHud(g, W, H) {
     ord.forEach((q, i) => { const x = 25 * u + i * (s + 6 * u), y = 100 * u; g.globalAlpha = q.gone || q.out ? .4 : 1; g.fillStyle = q.col[0]; g.fillRect(x, y, s, s);
       g.fillStyle = q.col[1]; g.font = `800 ${20 * u}px system-ui,sans-serif`; g.textAlign = 'center'; g.fillText(q.no, x + s / 2, y + s / 2 + u); g.textAlign = 'left'; g.globalAlpha = 1; });
   }
-  const r = rows.find(q => q.no === fleet.focus) || rows[0];
-  if (r) {
+  const r = rows.find(q => q.no === fleet.focus) || rows[0], shot = window.View3D && window.View3D.shot;
+  if (r && shot && shot.kind === 'helmet') recIntro(g, W, H, u, box, r);   // d412: the helmet close-ups name the racer instead
+  else if (r) {
     box(16 * u, H - 74 * u, 260 * u, 58 * u);
     g.fillStyle = r.col[0]; g.fillRect(26 * u, H - 64 * u, 38 * u, 38 * u); g.fillStyle = r.col[1]; g.textAlign = 'center'; g.font = `800 ${22 * u}px system-ui,sans-serif`; g.fillText(r.no, 45 * u, H - 44 * u);
     g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = `700 ${30 * u}px system-ui,sans-serif`; const sv = `${Math.round(r.b.v * 3.6)}`; g.fillText(sv, 76 * u, H - 44 * u); const sx = 76 * u + g.measureText(sv).width + 8 * u;
@@ -186,8 +193,8 @@ function recDone() {
   recEnd(false);
 }
 function recEnd(early) {
-  recTapAudio(false); window.REC_TALL = false; if (window.View3D) { View3D.frameAspect = null; View3D.frameH = 0; }
-  REC.on = false; REC.mr = null; REC.chunks = []; REC.P = null;
+  recTapAudio(false); window.REC_TALL = false; if (window.View3D) { View3D.frameAspect = null; View3D.frameH = 0; View3D.shot = null; } REC.dir = null;
+  REC.on = false; REC.mr = null; REC.chunks = []; REC.P = null; REC.holding = false;
   document.body.classList.remove('rpvrec'); recIndicator(false);
   if (RPV.on) { for (const r of RPV.P.rows) r.player = false; rpvClose(); }
   if (early && REC.ui) { const m = REC.ui.querySelector('#recMsg'); if (m && /準備/.test(m.textContent)) m.textContent = REC.cancel ? '録画を中止しました' : ''; }
@@ -213,3 +220,49 @@ function recEnd(early) {
   };
 }
 for (const [btn, msg] of [['resRec', 'resVidMsg'], ['taRec', 'taVidMsg']]) { const b = $(btn); if (b) b.addEventListener('click', () => recPanel(b.parentElement, $(msg))); }
+
+/* ---------- d412 自動（中継風）(まえ 2026-11-29: リプレイ録画を自動カメラアングルに。待機中に6人のヘルメット姿のアップを1人1秒で
+   テンポよく、特殊カメラを一つと定番の切り替えで一度作る) ----------
+   Picks the view and the boat followed from what the replay shows at that moment (the log's own positions and order; nothing
+   simulated). Cuts: the six racers' helmets close up (1 s each, 1→6, from −20 s) → 上空 over the whole field through the
+   起こし and the slit → 追尾 on the leader → 上空 for the 1M → then turns of 追尾 (leader) / 上空 / 追尾 (the 2nd-place fight,
+   or the leader when nobody is close) / レーサー (leader) → the last seconds on the leader → 上空 after the race is decided.
+   A cut holds at least DIRECT.cut seconds so the picture doesn't flicker. Special cameras (play3d.js View3D.shot) are added here. */
+const DIRECT = { from: -20, helmet: 1.0, top0: 3, chase0: 8, top1M: 15, cut: 6, battle: 20, last: 8, cycle: ['chase:lead', 'top', 'chase:battle', 'racer:lead'] };
+function recShot(kind, no) {
+  const D = REC.dir, V = window.View3D, key = kind === 'top' ? 'top' : kind + ':' + (no || 0);
+  if (D.key === key) return; D.key = key;
+  if (no) fleet.focus = no;
+  if (V) V.shot = kind === 'helmet' ? { kind, no, t0: performance.now(), side: no % 2 ? 1 : -1 } : null;
+  if (kind === 'top') { $('rpvCam').value = 'auto'; rpvCamSet('auto'); }
+  else rpvCamSet('v3:' + (kind === 'helmet' ? 'chase' : kind));
+}
+function recDirect(T) {
+  const P = REC.P || RPV.P, V = window.View3D; if (!P || !V || V.error) return;
+  const D = REC.dir || (REC.dir = { key: '', until: -1e9, i: 0 });
+  const live = P.rows.filter(r => !r.gone && !r.out), rank = (fleet.rank || live).filter(r => !r.gone && !r.out), lead = rank[0] || live[0] || P.rows[0];
+  if (!lead) return;
+  // the six helmets, 1 s each from −20 s (only while they wait; a log that starts later just shows fewer)
+  const order = P.rows.slice().sort((a, b) => a.no - b.no), hi = Math.floor((T - DIRECT.from) / DIRECT.helmet);
+  if (order.length > 1 && T >= DIRECT.from && hi < order.length) return recShot('helmet', order[hi].no);
+  if (T < DIRECT.top0) return recShot('top', lead.no);
+  if (T < DIRECT.chase0) { if (D.key.startsWith('chase:') && T < D.until) return; D.until = DIRECT.chase0; return recShot('chase', lead.no); }
+  if (T < DIRECT.top1M) return recShot('top', lead.no);
+  const dec = P.decided;
+  if (dec != null && T >= dec + 0.5) return recShot('top', lead.no);
+  if (dec != null && T >= dec - DIRECT.last) { if (D.key === 'chase:' + lead.no || D.key === 'racer:' + lead.no || (D.fin && T < dec + 0.5)) { D.fin = true; return; } D.fin = true; return recShot('chase', lead.no); }
+  if (T < D.until) return;
+  const kind = DIRECT.cycle[D.i++ % DIRECT.cycle.length], [view, who] = kind.split(':');
+  let no = lead.no;
+  if (who === 'battle' && rank.length > 2) { const a = rank[1].b, b = rank[2].b; if (Math.hypot(a.x - b.x, a.y - b.y) < DIRECT.battle) no = rank[1].no; }
+  D.until = T + DIRECT.cut; D.key = ''; recShot(view, no);
+}
+// the name card of the helmet close-ups: lane colour, number, name, class
+function recIntro(g, W, H, u, box, r) {
+  const w = 420 * u, h = 84 * u, x = 24 * u, y = H - h - 26 * u;
+  box(x, y, w, h, .72);
+  g.fillStyle = r.col[0]; g.fillRect(x + 12 * u, y + 12 * u, 60 * u, 60 * u); g.fillStyle = r.col[1]; g.textAlign = 'center'; g.font = `800 ${38 * u}px system-ui,sans-serif`; g.fillText(r.no, x + 42 * u, y + 43 * u);
+  g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = `800 ${30 * u}px system-ui,sans-serif`; g.fillText(r.name || `${r.no}号艇`, x + 88 * u, y + 32 * u);
+  g.fillStyle = '#cfe3ea'; g.font = `600 ${16 * u}px system-ui,sans-serif`; g.fillText(`${r.no}号艇${r.cls ? '　' + r.cls : ''}`, x + 88 * u, y + 62 * u);
+}
+{ const _g = rpvFrame; rpvFrame = dt => { if (REC.on && REC.view === 'auto' && REC.P) recDirect(RPV.t); _g(dt); }; }

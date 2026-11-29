@@ -1165,7 +1165,24 @@ function headEye(t, dt) {
     return { x, y: headS.y, z, lean: headS.lean, rawY: y, lat };
   } catch (err) { return null; }
 }
+/* d412 (まえ: 待機中に6人のアップ（ヘルメット姿）を順次): one racer's helmet close up — from ahead and to one side (shot.side), a
+   little above the eyes so the cowl doesn't hide a crouched rider, with a slow push in over the cut. Looks only. */
+const HELMCAM = { d: 2.7, push: .4, side: 1.2, up: .32, fov: 26 };
+function helmetCam(shot) {
+  try {
+    const row = targetRow(), t = row.b, a = actorFor(row), lv = a && a.levels[a.lod]; if (!lv || !lv.racer) return false;
+    const head = lv.racer.userData.head || (lv.racer.userData.head = lv.racer.getObjectByName('Head')); if (!head) return false;
+    head.updateWorldMatrix(true, false); const e = head.matrixWorld.elements, hx = e[12], hy = e[13], hz = e[14];
+    const ca = Math.cos(t.a), sa = Math.sin(t.a), u = lim((performance.now() - shot.t0) / 1000, 0, 1.2) / 1.2, d = HELMCAM.d - HELMCAM.push * u, sd = shot.side * HELMCAM.side;
+    camera.up.set(0, 1, 0); camera.near = .05; camera.far = 1500; camera.fov = HELMCAM.fov;
+    camera.position.set(hx + ca * d - sa * sd, hy + HELMCAM.up, hz + sa * d + ca * sd);
+    camera.lookAt(hx, hy - .02, hz);
+    return true;
+  } catch (err) { return false; }
+}
 function placeCamera(dt) {
+  const shot = window.View3D && window.View3D.shot;   // d412: a special camera of the replay recording's 自動 (rec.js recDirect)
+  if (shot && shot.kind === 'helmet' && mode === 'chase' && helmetCam(shot)) { camera.updateProjectionMatrix(); return; }
   const t = targetRow().b, k = 1 - Math.exp(-dt * (mode === 'racer' ? 14 : 4));
   if (!camS.init) { camS.x = t.x; camS.y = t.y; camS.a = t.a; camS.init = true; }
   // the heading the camera looks along follows the hull (smoothed, so a drift shows as the boat turning against the view)
