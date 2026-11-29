@@ -52,7 +52,7 @@ const DRV = name => DRIVERS.find(d => d.name === name);
 //   rather than into it); tilt 3.0 always — turns on it without sliding out, still hops on wake; hard to capsize;
 //   all but never lets go of the lever, never gives way; leaves her motor as drawn (a bad one stays bad).
 const NAMED = [
-  { id: 'umi', name: '瀬戸内羽美', kana: 'せとうちうみ', cls: 'A2', branch: '岡山', body: { sex: 'f', height: 145, weight: 41 },
+  { id: 'umi', name: '瀬戸内羽美', kana: 'せとうちうみ', cls: 'A2', branch: '岡山', body: { sex: 'f', height: 145, weight: 41 }, helmet: 'umi',   // d411: 公式ヘルメット (hfgp3d/helmets/umi = replay 09_designs/helmets/umi)
     prof: { ...DRIVERS[1], kinen: true, named: 'umi', label: 'A2', stCls: { shift: -0.06, sd: 0.015, dent: 0.01 }, flyRisk: 0.004,
             wideOut: true, kinenGap: 3, sweep: { from: 30, late: 8, gap: 10, mkR: 12, mkK: 0.6, svMin: 0.3, svEnd: 0, lyMax: 44, wakeDx: [3, 25], wakeDy: [-25, -3], wakeA: 0.25, wakeDx2: 99, leanFrom: 0.4, leanK: 1.6, crouchFrom: 0.5, grid: [0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1], wall: 8, slack: 3, minLy: 15, pathEase: { sIn: -0.5, T: 1.2, sv: 0.25, dv: 1.5, hold: 0.3 }, lead: { from: 45, gap: 6, clear: 10, lyMax: 30 } }, tataki: { fromX: 5, endX: 35, minLy: 22, clear: 3, gap: 5, ks: 0.08, ka: 2, kS: 0.4, sMax: 0.12 },
                  softGo: { lead: 1.2, thr: 0.55, hold: 0.4, ahead: 2, calm: 4, roughSd: 0.012, stAdj: 0 },

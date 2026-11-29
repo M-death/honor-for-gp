@@ -1,0 +1,122 @@
+{
+ "schema": "hfgp-helmet-pack-v1",
+ "id": "umi",
+ "name": "羽美 公式（薄緑・ピンクのリム・両サイドにポップな羽）",
+ "character": "羽美",
+ "auto_for_named": "umi",
+ "selectable": true,
+ "finish": {
+  "name": "gloss",
+  "roughness": 0.18,
+  "metalness": 0
+ },
+ "flip": null,
+ "files": {
+  "male": {
+   "overlay": "overlay_male_4096.png",
+   "map": "map_male_2048.png",
+   "map_light": "map_male_1024.png",
+   "preview_base": "preview_base_male_2k.jpg"
+  },
+  "female": {
+   "overlay": "overlay_female_4096.png",
+   "map": "map_female_2048.png",
+   "map_light": "map_female_1024.png",
+   "preview_base": "preview_base_female_2k.jpg"
+  }
+ },
+ "recipe": {
+  "schema": "hfgp-helmet-v1",
+  "base": "#b8eec4",
+  "rim": "#ff8fb8",
+  "chin": "#ffffff",
+  "finish": "gloss",
+  "parts": [
+   {
+    "t": "wing",
+    "az": 132,
+    "el": 20,
+    "w": 42,
+    "h": 26,
+    "r": -6,
+    "c": "#ffffff",
+    "o": "#2f9e6a",
+    "ow": 1.1,
+    "m": 1
+   },
+   {
+    "t": "wing",
+    "az": 140,
+    "el": 30,
+    "w": 34,
+    "h": 20,
+    "r": -22,
+    "c": "#ffe3ef",
+    "o": "#2f9e6a",
+    "ow": 1.1,
+    "m": 1
+   },
+   {
+    "t": "star",
+    "az": 160,
+    "el": 50,
+    "w": 12,
+    "h": 12,
+    "r": 12,
+    "c": "#ffd84a",
+    "o": "#ffffff",
+    "ow": 0.8,
+    "m": 1
+   },
+   {
+    "t": "star",
+    "az": 108,
+    "el": 46,
+    "w": 8,
+    "h": 8,
+    "r": -10,
+    "c": "#7cc8f0",
+    "m": 1
+   },
+   {
+    "t": "circle",
+    "az": 152,
+    "el": -2,
+    "w": 4.5,
+    "h": 4.5,
+    "r": 0,
+    "c": "#ff8fb8",
+    "m": 1
+   },
+   {
+    "t": "circle",
+    "az": 168,
+    "el": 14,
+    "w": 3.5,
+    "h": 3.5,
+    "r": 0,
+    "c": "#ffd84a",
+    "m": 1
+   },
+   {
+    "t": "circle",
+    "az": 118,
+    "el": 36,
+    "w": 3.5,
+    "h": 3.5,
+    "r": 0,
+    "c": "#ffffff",
+    "m": 1
+   },
+   {
+    "t": "circle",
+    "az": 0,
+    "el": 62,
+    "w": 5,
+    "h": 5,
+    "r": 0,
+    "c": "#ff8fb8"
+   }
+  ]
+ }
+}

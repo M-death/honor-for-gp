@@ -11,7 +11,7 @@ let VR = null;   // 動画用ログ (vlog.js) — null until it loads
 const D2R = Math.PI / 180;
 const $ = id => document.getElementById(id);
 // 版: shown on the start screen and written into the logs. Bump it with every update (dNNN).
-const GAME_VER = 'd410';
+const GAME_VER = 'd411';
 if ($('verTag')) $('verTag').textContent = GAME_VER;
 const cv = $('cv'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
@@ -77,6 +77,8 @@ const toSlit = p => slitXAt(p.y) - p.x;                 // m still to run to the
 // a course is a line square to the start line (parallel to the stand), given by its distance from the mark line at the slit
 const laneYAt = (yAtSlit, x) => yAtSlit - VENUE.slitK * x;
 const START_GATE = {x:0,side:1,k:0};   // (k follows the venue: setVenue)
+// d411: a rider's official helmet design ID (data.js NAMED[].helmet; 3D play3d + replay log entries[].helmet), null = plain white
+const helmetIdOf = r => (r && r.named && r.named.helmet) || null;
 const laneA = () => -Math.atan(VENUE.slitK);   // the heading square to the start line
 // 水面の距離標識 (m before the start line) and their colours: 200/150 for the dash 起こし, 100 for the slow, 45–5 for the last touch
 const DIST_MARKS = [[200, '#e9f5f2'], [150, '#f2cf2e'], [100, '#e8463c'], [45, '#3f8cff'], [40, '#35c46a'], [30, '#ff9a2e'], [5, '#e8463c']];

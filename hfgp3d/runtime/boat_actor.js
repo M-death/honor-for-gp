@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../viewer/vendor/GLTFLoader.js';
 import { clone } from '../viewer/vendor/SkeletonUtils.js';
 import { RacerPose } from './racer_pose.js';
+import * as H3 from './helmet3d.js';   // d411: official helmet designs (helmet_app, hfgp-helmet-v1)
 export const LANE_COLORS=['#eeeeee','#20242a','#d73533','#2867bd','#e6c128','#20844f'];
 /* d369 (まえ: 本編のレーサーをリプレイ作成に合わせたい): the realistic racers of replay 0.37 (material RacerReal). Their colours as in
    0.37 (realistic_colors.py): the outer vest = 勝負服 in the lane colour, the collar = the kapok (yellow, baked in the texture),
@@ -17,6 +18,10 @@ export const LANE_COLORS=['#eeeeee','#20242a','#d73533','#2867bd','#e6c128','#20
    whole hull in the lane colour (2D view sprites, ghosts take their tint the same way). */
 export const LIVERY_DIRS={naniwa:'liveries/naniwa/',naniwa_cat:'liveries/naniwa_cat/',practice:'liveries/practice/'};   // d384: + naniwa_cat (replay side, trial period only)
 const LANE_TEXT=['#111111','#f2f2ee','#f2f2ee','#f2f2ee','#111111','#f2f2ee'];
+// d411 (まえ: 羽美がレースに出る時は自動で羽美のヘルメット): official helmet packs bundled in hfgp3d/helmets/<ID>/ (same ID as the
+// replay's 09_designs/helmets/<ID>/). Only these IDs; no user images. [a-z0-9_]
+export const HELMET_IDS=['umi'];
+let helmBlank=null;
 export function contrastColor(hex){   // spec 3: the lane colour's hue turned 180° (HLS); greys / white / black → near black / white
  const c=new THREE.Color(hex),hsl={};c.getHSL(hsl,THREE.SRGBColorSpace);const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,s=mx===mn?0:l<=.5?(mx-mn)/(mx+mn):(mx-mn)/(2-mx-mn);
@@ -120,12 +125,18 @@ export async function loadAssetSet(baseURL='../',tier='mobile'){
   // d370 (まえ: ポリゴンより艶やかなライティング): PC also takes Tripo's roughness/metal (G/B) and normal maps — helmet, visor, boots shine
   rm:tier==='pc1080ti'?await one(`racer_real_${sx}_rm_2k.jpg`,false):null,normal:tier==='pc1080ti'?await one(`racer_real_${sx}_normal_2k.jpg`,false):null};
  const bounds=hullBounds(boats[0].scene);
- return {tier,base,boats,males,females,rest,textures,bounds,livery(name){return loadLivery(base,name,tier);},create(opts){return new BoatActor(this,opts)}};
+ const helmets=new Map();   // d411: id|sex → Promise<{tex, finish, flip}>; the PC tier reads the 2048 map, phones the 1024 one
+ const helmet=(id,sex)=>{const k=id+'|'+sex;if(!helmets.has(k))helmets.set(k,(async()=>{
+  const dir=new URL(`helmets/${id}/`,base),j=await fetch(new URL('helmet.json',dir)).then(r=>{if(!r.ok)throw new Error('helmet.json');return r.json();});
+  const f=(j.files||{})[sex==='f'?'female':'male']||{},t=await tex.loadAsync(new URL(tier==='pc1080ti'?f.map:(f.map_light||f.map),dir).href);
+  t.colorSpace=THREE.SRGBColorSpace;t.flipY=false;t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.ClampToEdgeWrapping;t.generateMipmaps=false;t.minFilter=THREE.LinearFilter;t.magFilter=THREE.LinearFilter;t.needsUpdate=true;
+  return {tex:t,finish:(j.finish&&j.finish.name)||'gloss',flip:j.flip||null};})());return helmets.get(k);};
+ return {tier,base,boats,males,females,rest,textures,bounds,livery(name){return loadLivery(base,name,tier);},helmet,create(opts){return new BoatActor(this,opts)}};
 }
 export class BoatActor{
  constructor(set,{lane=1,sex='m',heightCm=165}={}){
   if(!Number.isInteger(lane)||lane<1||lane>6)throw new Error('lane must be 1–6');
-  this.set=set;this.lane=lane;this.sex=sex;this.heightCm=heightCm;this.root=new THREE.Group();this.root.name=`RaceActor_${lane}`;this.levels=[];this.lod=0;this.materials=[];this.hull=[];this.trim=[];this.livery='';this.liv=null;
+  this.set=set;this.lane=lane;this.sex=sex;this.heightCm=heightCm;this.root=new THREE.Group();this.root.name=`RaceActor_${lane}`;this.levels=[];this.lod=0;this.materials=[];this.hull=[];this.trim=[];this.livery='';this.liv=null;this.helm=[];this.helmet=null;
   for(let l=0;l<3;l++){
    const boat=clone(set.boats[l].scene),racer=clone((sex==='f'?set.females:set.males)[l].scene);boat.updateMatrixWorld(true);racer.updateMatrixWorld(true);
    const pose=new RacerPose(racer,set.rest),mount=boat.getObjectByName('RacerMount');if(!mount)throw new Error('Missing RacerMount');mount.add(racer);
@@ -134,7 +145,10 @@ export class BoatActor{
     if(o.isSkinnedMesh)o.frustumCulled=false;
     const change=m=>{if(materialCopies.has(m))return materialCopies.get(m);const copy=m.clone(),n=copy.name.split('.')[0];
      if(n==='BoatPaint'||n==='RacerPaint')copy.color.set(LANE_COLORS[lane-1]);
-     if(n==='RacerReal'){const rt=set.textures.real[sex==='f'?'female':'male'];if(rt&&rt.base&&rt.mask){copy.map=rt.base;copy.color.set('#ffffff');realShader(copy,rt.mask,lane);if(rt.rm){copy.roughnessMap=copy.metalnessMap=rt.rm;copy.roughness=1;copy.metalness=1;}if(rt.normal){copy.normalMap=rt.normal;copy.normalScale.set(1,-1);}copy.needsUpdate=true;}}
+     if(n==='RacerReal'){const rt=set.textures.real[sex==='f'?'female':'male'];if(rt&&rt.base&&rt.mask){copy.map=rt.base;copy.color.set('#ffffff');realShader(copy,rt.mask,lane);if(rt.rm){copy.roughnessMap=copy.metalnessMap=rt.rm;copy.roughness=1;copy.metalness=1;}if(rt.normal){copy.normalMap=rt.normal;copy.normalScale.set(1,-1);}
+       // d411: helmet design layer after realShader (it reads realMask so suit / vest zones are never painted); off until setHelmet
+       if(o.isSkinnedMesh&&o.skeleton){H3.prepareGeometry(o);helmBlank??=px1(255);const hu=H3.patchMaterial(copy,helmBlank,sex,'gloss');hu.helmOn.value=0;this.helm.push(hu);}
+       copy.needsUpdate=true;}}
      if(n==='HullLivery'&&set.bounds){this.hull.push(copy);copy.envMapIntensity=1.6;liveryShader(copy,this.livU());}
      if(n==='HullLip'||n==='HullInner')this.trim.push([copy,n]);
      if(n==='BoatNumber')copy.map=set.textures.boat_number[lane-1];if(n==='RacerNumber')copy.map=set.textures.racer_bib[lane-1];
@@ -163,6 +177,15 @@ export class BoatActor{
    const parts=j.parts||{};for(const [m,n] of this.trim)m.color.set((n==='HullLip'?parts.lip:parts.inner)||'#f3f4f1');
    u.livOn.value=1;
   }).catch(()=>{});
+  return this;
+ }
+ /** d411: official helmet design by ID (HELMET_IDS), or null = the plain white shell. The actor is shared per lane|sex, so the
+  *  game calls this for every rider it draws; the map loads once per id|sex. */
+ setHelmet(id){
+  if(!HELMET_IDS.includes(id))id=null;if(this.helmet===id)return this;this.helmet=id;
+  if(!id){for(const u of this.helm)u.helmOn.value=0;return this;}
+  if(!this.helm.length)return this;
+  this.set.helmet(id,this.sex).then(P=>{if(this.helmet!==id)return;for(const u of this.helm){u.helmMap.value=P.tex;H3.setFinish(u,P.finish);H3.setFlip(u,P.flip);u.helmOn.value=1;}}).catch(()=>{});
   return this;
  }
  /** d369: the realistic racer's inner suit (sleeves) — by racerId / name, as in the replay */

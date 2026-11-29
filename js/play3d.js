@@ -1032,6 +1032,7 @@ function actorFor(row) {
   if (a.setLivery) a.setLivery(liveryId(), row.name);   // d384: the chosen / fixed paint (core.js LIVERY); d376: the venue's paint sheet (hfgp3d/liveries, same files as the replay), surname mark from the name
   a.heightCm = lim(body.height || (sex === 'f' ? 157 : 165), 140, 200);
   a.low = a.heightCm <= SETSU.body.small.max ? 1 : 0;   // d403 (まえ): 羽美 lies right down behind the cowl; d406: by height (小柄), not by name
+  if (a.setHelmet) a.setHelmet(helmetIdOf(row));   // d411 (まえ: 羽美がレースに出る時は自動で羽美のヘルメット): official design by the rider (data.js NAMED helmet), others white
   return a;
 }
 // d358 足合わせ: flat see-through rings on the water round 羽美 (ashi.js ashiZones), darker the higher the score rate
