@@ -642,6 +642,53 @@ function drop(b, lx, ly, vx, vy, up, size, life, alpha) {
   S3.vx[i] = (vx * c - vy * s) * U + bvx * .35; S3.vz[i] = (vx * s + vy * c) * U + bvz * .35; S3.vy[i] = up * U;
   S3.life[i] = life * (FX.on ? 1.15 : 1); S3.age[i] = 0; S3.size0[i] = size * Z; S3.a0[i] = Math.min(1, alpha * (FX.on ? 1.15 : 1));
 }
+// d418 事故モーション (まえ: 原因ごとに分けなくていいから事故モーションを。今はいきなり船底が見えてる) — looks only.
+// 転覆: the hull digs in and rolls on over the way it was leaning (≈0.8 s), the rider goes in with it, then it floats
+// upside down, low in the water. 落水: the rider is thrown off the outside, the boat rocks and runs on empty.
+// Timed from the moment the 3D view first sees the boat gone; a jump (replay seek, view switched on later) lands on the end state.
+const ACC3 = { rollT: .8, riderT: .32, hop: .35, nose: .28, sink: -.12, fallT: .3, fallHide: .25, rock: .3 };   // fallHide: the thrown rider goes out of sight before reaching the water — never drawn floating (まえ 2026-12-01: 実際の事故を思い起こさせてはいけない)
+const accS = new WeakMap(), accSeen = new WeakMap();
+const smooth01 = x => (x = lim(x, 0, 1), x * x * x * (x * (x * 6 - 15) + 10));
+function accBurst(b, n, lx, side, up, off = 0) {
+  if (!spray3) return;
+  for (let i = 0; i < n; i++) { const sd = side || (i % 2 ? 1 : -1); drop(b, lx + (r3() - .5) * 2.4, sd * (off + .4 + r3() * .5), (r3() - .5) * 2, sd * (1 + r3() * 4), up * (.6 + r3()), .18 + r3() * .25, .5 + r3() * .5, .75); }
+}
+function accMotion(b, capsized, gone) {
+  const last = accSeen.get(b); accSeen.set(b, time);
+  if (!gone) { accS.delete(b); return null; }
+  let st = accS.get(b);
+  if (!st || time < st.t0 - .05) {
+    const b0 = lim(fin(b.bank), -.65, .65) * V3.bank, side = Math.sign(b0) || Math.sign(fin(b.yaw)) || 1;
+    const jumped = last == null || time - last > .3 || time < last - .05;
+    const yw = Math.sign(fin(b.yaw)) || -side, ca = Math.cos(b.a), sa = Math.sin(b.a);   // 落水: off the outside of the turn
+    st = { t0: jumped ? time - 30 : time, b0, side, fall: !!b.fallen, burst: jumped ? 3 : 0, ox: yw * sa, oy: -yw * ca, ly: -yw }; accS.set(b, st);
+  }
+  const u = time - st.t0;
+  if (st.fall !== !!b.fallen) st.fall = !!b.fallen;
+  if (!st.fall) {   // 転覆
+    const k = smooth01(u / ACC3.rollT), lift = u < .55 ? Math.sin(Math.PI * u / .55) : 0;
+    if (st.burst < 1 && u > .12) { st.burst = 1; accBurst(b, 50, .6, 0, 3.5); }
+    if (st.burst < 2 && u > ACC3.rollT * .75) { st.burst = 2; accBurst(b, 70, 0, st.side, 2.5); }
+    const settle = lim((u - ACC3.rollT) / 1.2, 0, 1);
+    return { bank: st.b0 + (st.side * Math.PI - st.b0) * k + settle * .05 * Math.sin(time * 1.3), nose: ACC3.nose * lift - .05 * settle,
+      hop: ACC3.hop * lift + settle * (ACC3.sink + .04 * Math.sin(time * 1.7)), roll: st.side, rider: u < ACC3.riderT };
+  }
+  // 落水: thrown off the outside of the lean
+  const out = -st.side, e = Math.exp(-u * 1.6);
+  if (st.burst < 1 && u > ACC3.fallHide) { st.burst = 1; accBurst(b, 45, -.6, st.ly, 2.2, 2.4); }
+  const k = lim(u / ACC3.fallT, 0, 1);
+  return { bank: st.b0 * Math.exp(-u * 3) + out * ACC3.rock * e * Math.sin(u * 7), nose: .1 * e * Math.sin(u * 5), hop: .03 * Math.sin(time * 1.9), roll: out, rider: u < ACC3.fallHide,
+    throw: u < ACC3.fallHide ? [st.ox * 2.4 * k, .7 * Math.sin(Math.PI * k) - .5 * k * k, st.oy * 2.4 * k] : null };
+}
+// the rider flung off (落水): moved in world space from where the seat puts it; put back once the boat is not in an accident
+const accV = new THREE.Vector3();
+function accRider(a, cm) {
+  for (const lv of a.levels) { const r = lv.racer; if (!r) continue;
+    if (!r.userData.seat) r.userData.seat = r.position.clone();
+    if (!(cm && cm.throw) || lv !== a.levels[a.lod]) { if (r.userData.thrown) { r.position.copy(r.userData.seat); r.userData.thrown = false; } continue; }
+    r.position.copy(r.userData.seat); a.root.updateMatrixWorld(true); r.getWorldPosition(accV);
+    accV.x += cm.throw[0]; accV.y += cm.throw[1]; accV.z += cm.throw[2]; r.parent.worldToLocal(accV); r.position.copy(accV); r.userData.thrown = true; }
+}
 const SPRAY_SW = { full: .25, n: .8, up: .6, bow: 2.5, bowUp: 1.8 };   // d311: at wakeBump ≥ full — turn spray ×1.8 drops, ×1.6 high; bow slap ×3.5, ×2.8 high
 function emitFor(b, dt) {
   if (fin(b.cap) > 0 || b.fallen) return;
@@ -1183,6 +1230,11 @@ function helmetCam(shot) {
 function placeCamera(dt) {
   const shot = window.View3D && window.View3D.shot;   // d412: a special camera of the replay recording's 自動 (rec.js recDirect)
   if (shot && shot.kind === 'helmet' && mode === 'chase' && helmetCam(shot)) { camera.updateProjectionMatrix(); return; }
+  if (shot && shot.kind === 'free' && mode === 'chase' && shot.pos && shot.look) {   // d417: the replay app's cameras (rec.js PORT_CAM): game (x, y, height) + lens mm
+    camera.up.set(0, 1, 0); camera.near = .05; camera.far = 1500;
+    camera.position.set(shot.pos[0], shot.pos[2], shot.pos[1]); camera.lookAt(shot.look[0], shot.look[2], shot.look[1]);
+    camera.fov = 2 * Math.atan(Math.tan(Math.atan(18 / (shot.lens || 35))) / (camera.aspect || 16 / 9)) / D2R; camera.updateProjectionMatrix(); return;
+  }
   const t = targetRow().b, k = 1 - Math.exp(-dt * (mode === 'racer' ? 14 : 4));
   if (!camS.init) { camS.x = t.x; camS.y = t.y; camS.a = t.a; camS.init = true; }
   // the heading the camera looks along follows the hull (smoothed, so a drift shows as the boat turning against the view)
@@ -1610,21 +1662,21 @@ function frame3d(now) {
   const lodK = Q.lod * (renderer.getPixelRatio() || 1);
   for (const row of rows) {
     const b = row.b, inp = row.inp || {}, a = actorFor(row);
-    const capsized = fin(b.cap) > 0 && !b.fallen, gone = fin(b.cap) > 0 || b.fallen;
-    const nose = capsized ? 0 : lim((typeof willieMotion === 'function' ? willieMotion(b).nose : (b.wil || 0) * .30) + (b.trim || 0) * .14 + (b.porp || 0) * .045 * Math.sin(time * 18) + (b.hv || 0) * .025, -.12, .75);
+    const capsized = fin(b.cap) > 0 && !b.fallen, gone = fin(b.cap) > 0 || b.fallen, cm = accMotion(b, capsized, gone);
+    const nose = cm ? cm.nose : lim((typeof willieMotion === 'function' ? willieMotion(b).nose : (b.wil || 0) * .30) + (b.trim || 0) * .14 + (b.porp || 0) * .045 * Math.sin(time * 18) + (b.hv || 0) * .025, -.12, .75);
     const rb = typeof rideBob === 'function' ? rideBob(b) : { h: 0, nose: 0 };   // d266 走りの揺れ (looks only)
     const sw = swellH(b.x, b.y), swN = sw ? (swellH(b.x + Math.cos(b.a) * 1.5, b.y + Math.sin(b.a) * 1.5) - swellH(b.x - Math.cos(b.a) * 1.5, b.y - Math.sin(b.a) * 1.5)) / 3 : 0;   // d300 riding the swell
-    a.setGameTransform({ x: b.x, y: b.y, hop: fin(b.hop) + rb.h + sw + (typeof willieMotion === 'function' ? willieMotion(b).h * .5 : 0), modelYaw: -Math.PI / 2 - b.a, modelBank: capsized ? Math.PI : lim(b.bank, -.65, .65) * V3.bank, nose: capsized ? 0 : nose + rb.nose + swN });
+    a.setGameTransform({ x: b.x, y: b.y, hop: cm ? cm.hop + sw : fin(b.hop) + rb.h + sw + (typeof willieMotion === 'function' ? willieMotion(b).h * .5 : 0), modelYaw: -Math.PI / 2 - b.a, modelBank: cm ? cm.bank : lim(b.bank, -.65, .65) * V3.bank, nose: cm ? cm.nose : nose + rb.nose + swN });
     const dist = Math.hypot(b.x - camera.position.x, b.y - camera.position.z) || 1;
     a.chooseLOD((mode === 'top' ? 3.3 * (cam.S || 20) : 3.3 * focal / dist) * lodK);
     // d280 (まえ: モンキーターンやウィリーターンの姿勢): the replay's 0.28 turn poses — 体重移動 smoothed over ~0.2 s, モンキー
     // from how far it is leaned (and only at speed), ウィリー from wil, the right hand on the wheel rim (as render_replay.py)
     const ps = poseS.get(b) || { roll: 0 }; ps.roll += (lim(inp.roll, -1, 1) - ps.roll) * Math.min(1, dt / .1); poseS.set(b, ps);
     let tu = lim((Math.abs(ps.roll) - .25) / .55, 0, 1); tu = tu * tu * (3 - 2 * tu) * lim((fin(b.v) - 3) / 4, 0, 1);
-    a.updatePose({ pitch: lim((b.wil || 0) > .3 && !(fin(b.cap) > 0) ? Math.min(inp.pitch || 0, -.7) : inp.pitch, -1, 1),   /* d272: ウィリー中は体を後ろへ */ roll: lim(ps.roll, -1, 1), steer: -lim(inp.steer, -1, 1) * .30, propAngle: time * (12 + lim(b.v / 23, 0, 1) * 90),
-      turn: capsized ? 0 : tu, willie: capsized ? 0 : lim(fin(b.wil) / .6, 0, 1), wheel: lim(inp.steer, -1, 1) });
-    const lv = a.levels[a.lod]; if (lv && lv.racer) lv.racer.visible = !gone && !(mode === 'racer' && b === me);
-    a.root.visible = true; flagStep(a, row, dt);
+    a.updatePose({ pitch: lim((b.wil || 0) > .3 && !(fin(b.cap) > 0) ? Math.min(inp.pitch || 0, -.7) : inp.pitch, -1, 1),   /* d272: ウィリー中は体を後ろへ */ roll: cm ? cm.roll : lim(ps.roll, -1, 1), steer: -lim(inp.steer, -1, 1) * .30, propAngle: time * (12 + lim(b.v / 23, 0, 1) * 90),
+      turn: gone ? 0 : tu, willie: capsized ? 0 : lim(fin(b.wil) / .6, 0, 1), wheel: lim(inp.steer, -1, 1) });
+    const lv = a.levels[a.lod]; if (lv && lv.racer) lv.racer.visible = (!gone || (cm && cm.rider)) && !(mode === 'racer' && b === me);
+    a.root.visible = true; flagStep(a, row, dt); accRider(a, cm);
     if (mode === 'top' && !gone) { const tr = topRing(row.no || 1); tr.position.set(b.x, TOP3.ringY, b.y); tr.visible = true; }
   }
   markStep(dt, rows);

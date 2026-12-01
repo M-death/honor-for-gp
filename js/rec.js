@@ -228,12 +228,14 @@ for (const [btn, msg] of [['resRec', 'resVidMsg'], ['taRec', 'taVidMsg']]) { con
    起こし and the slit → 追尾 on the leader → 上空 for the 1M → then turns of 追尾 (leader) / 上空 / 追尾 (the 2nd-place fight,
    or the leader when nobody is close) / レーサー (leader) → the last seconds on the leader → 上空 after the race is decided.
    A cut holds at least DIRECT.cut seconds so the picture doesn't flicker. Special cameras (play3d.js View3D.shot) are added here. */
-const DIRECT = { from: -20, helmet: 1.0, top0: 3, chase0: 8, top1M: 15, cut: 6, battle: 20, last: 8, cycle: ['chase:lead', 'top', 'chase:battle', 'racer:lead'] };
+const DIRECT = { from: -20, helmet: 1.0, top0: 2, chase0: 8, top1M: 15, cut: 6, battle: 20, last: 8, cycle: ['chase:lead', 'top', 'chase:battle', 'racer:lead'] };
 function recShot(kind, no) {
-  const D = REC.dir, V = window.View3D, key = kind === 'top' ? 'top' : kind + ':' + (no || 0);
+  const D = REC.dir, V = window.View3D, key = kind === 'top' ? 'top' : kind.startsWith('free:') ? kind : kind + ':' + (no || 0);
   if (D.key === key) return; D.key = key;
   if (no) fleet.focus = no;
-  if (V) V.shot = kind === 'helmet' ? { kind, no, t0: performance.now(), side: no % 2 ? 1 : -1 } : null;
+  const free = kind.startsWith('free:');
+  if (V) V.shot = kind === 'helmet' ? { kind, no, t0: performance.now(), side: no % 2 ? 1 : -1 } : free ? { kind: 'free', no } : null;
+  if (free) kind = 'chase';
   RPV.inShot = true;
   try { if (kind === 'top') { if (!RPV.direct) $('rpvCam').value = 'auto'; rpvCamSet('auto'); }
         else rpvCamSet('v3:' + (kind === 'helmet' ? 'chase' : kind)); }
@@ -249,13 +251,17 @@ function recDirect(T) {
   // the six helmets, 1 s each from −20 s (only while they wait; a log that starts later just shows fewer)
   const order = P.rows.slice().sort((a, b) => a.no - b.no), hi = Math.floor((T - DIRECT.from) / DIRECT.helmet);
   if (order.length > 1 && T >= DIRECT.from && hi < order.length) return recShot('helmet', order[hi].no);
+  // d417: the replay app's cameras (start / mark / bow overlap / flyby / finish) at the times planned from the log
+  const sp = P.rows.length > 1 && !(P.decided != null && T >= P.decided + .5) ? portShot(P, T) : null;
+  if (sp) { recShot('free:' + sp.id, sp.no); const c = PORT_CAM[sp.kind](P, sp, T); if (V.shot && c) { V.shot.pos = c[0]; V.shot.look = c[1]; V.shot.lens = c[2]; } return; }
   if (T < DIRECT.top0) return recShot('top', lead.no);
   if (T < DIRECT.chase0) { if (D.key.startsWith('chase:') && T < D.until) return; D.until = DIRECT.chase0; return recShot('chase', lead.no); }
-  if (T < DIRECT.top1M) return recShot('top', lead.no);
+  if (T < DIRECT.top1M && !(D.key.startsWith('free:') && DIRECT.top1M - T < 2)) return recShot('top', lead.no);   // (d417: no short overhead between a special camera and the cycle)
   const dec = P.decided;
   if (dec != null && T >= dec + 0.5) return recShot('top', lead.no);
   if (dec != null && T >= dec - DIRECT.last) { if (D.key === 'chase:' + lead.no || D.key === 'racer:' + lead.no || (D.fin && T < dec + 0.5)) { D.fin = true; return; } D.fin = true; return recShot('chase', lead.no); }
   if (T < D.until) return;
+  { const nx = P.rows.length > 1 ? portPlan(P).find(x => x.t0 > T) : null; if (nx && nx.t0 - T < 2.5 && D.key && !D.key.startsWith('free:')) return; }   // d417: hold the shot when a special camera comes within 2.5 s
   const kind = DIRECT.cycle[D.i++ % DIRECT.cycle.length], [view, who] = kind.split(':');
   let no = lead.no;
   if (who === 'battle' && rank.length > 2) { const a = rank[1].b, b = rank[2].b; if (Math.hypot(a.x - b.x, a.y - b.y) < DIRECT.battle) no = rank[1].no; }
@@ -288,3 +294,134 @@ function recIntro(g, W, H, u, box, r) {
   const _close = rpvClose;
   rpvClose = () => { if (RPV.direct && !REC.on) { RPV.direct = false; REC.dir = null; if (window.View3D) View3D.shot = null; } _close(); };
 }
+
+/* ---------- d417 (まえ 2026-11-30: リプレイ作成アプリのカメラを本体へ、重くないものを使う時機ごと) ----------
+   From the replay app's director (v0.55, replay_v055/camera_port/CAMERA_PORT_FOR_GAME_JA.md): cameras that only place the
+   three.js camera (nothing drawn extra). The times come from the log alone (frames + events), planned once per replay:
+   start (slit telephoto or high above the big clock, from the first 起こし to the slit +2 s), markcam (a boat within 1.8 m of
+   a mark), abreast (bow_overlap events), flyby (on the straights), finish line (the winner's last 3 s). Game coordinates
+   (x, y, height); the director's y is the log's y negated, so its sides are mirrored here. Lens = mm on 36 mm film. */
+const PORT = { mark: { gap: 1.8, pre: 1.3, post: 2.3, count: 2, spacing: 15, clear: 1.6, dist: 3.8, h: 1.5, width: 4.2, aimZ: .5, side: .35 },
+  ovl: { pre: 1, post: 1.2, min: 3, max: 5, minSec: .4, count: 3, spacing: 12, azim: 38, d0: 13, d1: 10, h0: 2.8, h1: 2.2, margin: 1.8, clear: 3, turnS: .9 },
+  fly: { before: 2, after: 1.1, offset: 1.3, h: .32, spacing: 22, max: 3, minV: 12, turn: 12, xLim: 115, clear: 2 },
+  start: { thr: .5, end: 2, slit0: -5 }, clock: { x0: 24, x1: 34, h: 16, margin: 6, lensMin: 16, lensMax: 170 }, finish: { pre: 3, post: .4 },
+  gap: 12, from: 3, beam: 1.3 };
+const lensFor = (w, d) => clamp(36 * d / Math.max(w, 1e-3), 14, 220);
+function portAt(P, k, T) {   // one boat's logged pose at T (nearest frame)
+  const i = clamp(Math.round((T - P.t0) * P.hz), 0, P.n - 1), A = P.fr[i][1 + k], I = P.I; if (!A) return null;
+  const g = n => I[n] < 0 ? null : A[I[n]];
+  return { x: g('x'), y: g('y'), a: g('heading') || 0, v: g('v') || 0, thr: g('thr') || 0, rank: g('rank') || 9 };
+}
+function portHullDist(q, x, y) { const fx = Math.cos(q.a), fy = Math.sin(q.a), dx = x - q.x, dy = y - q.y, u = clamp(dx * fx + dy * fy, -(HULL_STERN + .5), BOW_TIP); return Math.max(0, Math.hypot(dx - u * fx, dy - u * fy) - PORT.beam / 2); }
+const portInWater = (x, y, m) => x > COURSE.xMin + m && x < COURSE.xMax - m && y > backY(x) + m && y < standY(x) - m;
+function portPlan(P) {
+  if (P._port) return P._port;
+  const ev = (P.d && P.d.events) || [], rows = P.rows, shots = [], H = (P.d && P.d.header) || {};
+  const alive = (k, T) => { const q = portAt(P, k, T); return q && Number.isFinite(q.x); };
+  // the winner's finish → the finish-line camera
+  const win = ev.find(e => e.type === 'finish' && e.payload && e.payload.place === 1);
+  const tW = win ? win.t : (P.decided ?? P.t1);
+  // (no finish event = the order was locked after an accident and the race skipped to the result: no finish-line camera)
+  // start: the first boat to open the lever before the slit
+  let tk = null;
+  for (let i = 0; i < P.n && P.fr[i][0] <= 0; i++) { const t = P.fr[i][0]; if (t < DIRECT.from + rows.length * DIRECT.helmet) continue; if (rows.some(r => { const q = portAt(P, r.k, t); return q && q.thr > PORT.start.thr; })) { tk = t; break; } }
+  if (tk == null) tk = -8;
+  const seed = (H.effectSeed ?? 104729) >>> 0, rnd = (() => { let a = seed * 7919 + 17 | 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; })();
+  const sk = rnd < .5 ? 'clock' : 'slit';   // (the slit telephoto only shows the line: the boats come into it in the last few seconds → from −5 s, the overhead before)
+  shots.push({ id: 'start', kind: sk, t0: Math.max(tk, DIRECT.from + rows.length * DIRECT.helmet, sk === 'slit' ? PORT.start.slit0 : -1e9), t1: PORT.start.end, no: null });
+  if (win) shots.push({ id: 'finish', kind: 'finish', t0: tW - PORT.finish.pre, t1: tW + PORT.finish.post, no: win.no });
+  // interrupts between the start and the last seconds: markcam > abreast > flyby, at most one every PORT.gap s
+  const cands = [], tEnd = tW - DIRECT.last, M = PORT.mark, O = PORT.ovl, F = PORT.fly;
+  for (const e of ev) {   // markcam: the closest pass by a mark
+    if (e.type !== 'mark' || !e.payload) continue;
+    const r = rows.find(q => q.no === e.no), mk = COURSE.marks.find(m => m.name === e.payload.mark); if (!r || !mk) continue;
+    let best = null; for (let j = -30; j <= 150; j++) { const t = e.t + j / 30, q = portAt(P, r.k, t); if (!q || !Number.isFinite(q.x)) continue; const g = portHullDist(q, mk.x, mk.y); if (!best || g < best.g) best = { g, t, q }; }
+    if (!best || best.g > M.gap) continue;
+    const a = best.t - M.pre, b = best.t + M.post; if (a < PORT.from || b > tEnd) continue;
+    const q = best.q, L = Math.hypot(mk.x - q.x, mk.y - q.y) || 1, ux = (mk.x - q.x) / L, uy = (mk.y - q.y) / L, fx = Math.cos(q.a), fy = Math.sin(q.a);
+    let cx = ux - M.side * fx, cy = uy - M.side * fy; const cl = Math.hypot(cx, cy) || 1; cx /= cl; cy /= cl;
+    const cam = [mk.x + cx * M.dist, mk.y + cy * M.dist, M.h];
+    if (!portInWater(cam[0], cam[1], .5)) continue;
+    let clear = true; for (let t = a; t <= b && clear; t += .1) for (const o of rows) { const p = portAt(P, o.k, t); if (p && Number.isFinite(p.x) && portHullDist(p, cam[0], cam[1]) < M.clear) { clear = false; break; } }
+    if (!clear) continue;
+    cands.push({ pri: 3, score: (M.gap - best.g) * 3 + (q.rank <= 2 ? 2 : q.rank <= 3 ? 1 : 0), kind: 'mark', t0: a, t1: b, no: e.no, cam, mk: [mk.x, mk.y] });
+  }
+  for (const e of ev) {   // abreast: two boats with a bow overlapped
+    const pl = e.payload || {}; if (e.type !== 'bow_overlap') continue;
+    const ri = rows.find(q => q.no === e.no), ro = rows.find(q => q.no === pl.other); if (!ri || !ro || ri === ro) continue;
+    const sec = +pl.sec || 0; if (sec < O.minSec) continue;
+    const a = e.t - O.pre, b = clamp(e.t + Math.min(sec, O.max) + O.post, a + O.min, a + O.max); if (a < PORT.from || b > tEnd) continue;
+    let ok = true; for (let t = a; t <= b; t += .2) { const p = portAt(P, ri.k, t), q = portAt(P, ro.k, t); if (!p || !q || !Number.isFinite(p.x) || !Number.isFinite(q.x) || p.v < 5) { ok = false; break; } }
+    if (!ok) continue;
+    const pi = portAt(P, ri.k, e.t), po = portAt(P, ro.k, e.t), fx = Math.cos(po.a), fy = Math.sin(po.a);
+    const ahead = ((pi.x - po.x) * fx + (pi.y - po.y) * fy) > 0, lead = ahead ? ri : ro, trail = ahead ? ro : ri;
+    const pl0 = portAt(P, lead.k, e.t), pt0 = portAt(P, trail.k, e.t), lat = -(pt0.x - pl0.x) * Math.sin(pl0.a) + (pt0.y - pl0.y) * Math.cos(pl0.a);
+    const sp = { pri: 2, score: (pl.level === 'cockpit' ? 3 : 0) + 2 * Math.min(sec, 3) + (Math.min(pi.rank, po.rank) <= 2 ? 6 : Math.min(pi.rank, po.rank) <= 3 ? 3 : 0) + .3 * (+pl.depthM || 0),
+      kind: 'abreast', t0: a, t1: b, no: lead.no, lead: lead.k, trail: trail.k, tside: lat > 0 ? 1 : -1 };
+    let clear = true; for (let t = a; t <= b && clear; t += .1) { const c = PORT_CAM.abreast(P, sp, t); for (const o of rows) { const p = portAt(P, o.k, t); if (p && Number.isFinite(p.x) && portHullDist(p, c[0][0], c[0][1]) < O.clear) { clear = false; break; } } }
+    if (clear) cands.push(sp);
+  }
+  for (let tp = Math.max(17, PORT.from + F.before); tp <= tEnd - F.after; tp += .5) {   // flyby on the straights
+    const lr = rows.find(r => { const q = portAt(P, r.k, tp); return q && q.rank === 1; }); if (!lr) continue;
+    const q = portAt(P, lr.k, tp); if (!Number.isFinite(q.x) || Math.abs(q.x) > F.xLim) continue;
+    const fx = Math.cos(q.a), fy = Math.sin(q.a); let ok = true;
+    for (let t = tp - F.before; t <= tp + F.after; t += .1) { const p = portAt(P, lr.k, t); if (!p || !Number.isFinite(p.x) || p.v < F.minV || Math.cos(p.a) * fx + Math.sin(p.a) * fy < Math.cos(F.turn * D2R)) { ok = false; break; } }
+    if (!ok) continue;
+    let best = null;
+    for (const sg of [1, -1]) {
+      const loc = [q.x - fy * sg * F.offset, q.y + fx * sg * F.offset, F.h + .6 * Math.max(0, ((H.conditions && H.conditions.wave) || 0) / 100)];
+      if (!(loc[1] > backY(loc[0]) + 2 && loc[1] < standY(loc[0]))) continue;
+      let good = true, near = 0;
+      for (const o of rows) { if (o === lr) continue; let dmin = 1e9; for (let t = tp - F.before; t <= tp + F.after; t += .1) { const p = portAt(P, o.k, t); if (p && Number.isFinite(p.x)) dmin = Math.min(dmin, Math.hypot(p.x - loc[0], p.y - loc[1])); } if (dmin < F.clear) { good = false; break; } if (dmin < 9) near++; }
+      if (good && (!best || near > best.near)) best = { near, loc };
+    }
+    if (best) cands.push({ pri: 1, score: best.near, kind: 'fly', t0: tp - F.before, t1: tp + F.after, no: lr.no, k: lr.k, loc: best.loc, tp });
+  }
+  const per = { mark: [M.count, M.spacing], abreast: [O.count, O.spacing], fly: [F.max, F.spacing] }, picked = [];
+  for (const c of cands.sort((a, b) => b.pri - a.pri || b.score - a.score || a.t0 - b.t0)) {
+    const same = picked.filter(x => x.kind === c.kind);
+    if (same.length >= per[c.kind][0] || same.some(x => Math.abs(x.t0 - c.t0) < per[c.kind][1])) continue;
+    if (picked.some(x => c.t0 < x.t1 + PORT.gap && x.t0 < c.t1 + PORT.gap)) continue;
+    if (c.kind === 'fly' && c.t0 < DIRECT.top1M) continue;   // (the flyby only after 1周1M)
+    picked.push(c);
+  }
+  picked.forEach((c, i) => { c.id = c.kind + i; shots.push(c); });
+  return (P._port = shots.sort((a, b) => a.t0 - b.t0));
+}
+function portShot(P, T) { for (const s of portPlan(P)) if (T >= s.t0 && T < s.t1) return s; return null; }
+const PORT_CAM = {
+  slit(P, s, T) {
+    const xs = P.rows.filter(r => !r.gone && Number.isFinite(r.b.x)).map(r => r.b.x), tx = clamp((xs.length ? Math.max(...xs) : 0) - 4, -60, 40);
+    const cy = -Math.min(52, -backY(0) - 3), cam = [VENUE.slitK * cy, cy, 7.5], ty = (LANE.ys[0] + LANE.ys[LANE.ys.length - 1]) / 2;
+    return [cam, [tx, ty, .5], lensFor(34, Math.hypot(tx - cam[0], ty - cam[1], .5 - cam[2]))];
+  },
+  clock(P, s, T) {
+    const C = PORT.clock, u = clamp((T - s.t0) / Math.max(s.t1 - s.t0, 1e-6), 0, 1), x = C.x0 + (C.x1 - C.x0) * u, loc = [x, standY(x) - 3, C.h];
+    const pts = P.rows.filter(r => !r.gone && Number.isFinite(r.b.x)).map(r => [r.b.x, r.b.y, .6]); if (!pts.length) return null;
+    const dirs = pts.map(p => { const d = [p[0] - loc[0], p[1] - loc[1], p[2] - loc[2]], L = Math.hypot(...d) || 1; return d.map(v => v / L); });
+    let f = [0, 1, 2].map(k => dirs.reduce((a, d) => a + d[k], 0)); const fl = Math.hypot(...f) || 1; f = f.map(v => v / fl);
+    let r = [f[1], -f[0], 0]; const rl = Math.hypot(r[0], r[1]) || 1; r = [r[0] / rl, r[1] / rl, 0];
+    const up = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let hm = 0, vm = 0; for (const d of dirs) { const z = dot(d, f); if (z <= .05) continue; hm = Math.max(hm, Math.abs(dot(d, r) / z)); vm = Math.max(vm, Math.abs(dot(d, up) / z)); }
+    const m = Math.tan(C.margin * D2R), aspect = REC.tall && REC.on ? 9 / 16 : 16 / 9, need = Math.max(hm + m, (vm + m) * aspect);
+    return [loc, [loc[0] + f[0] * 40, loc[1] + f[1] * 40, loc[2] + f[2] * 40], clamp(18 / Math.max(need, 1e-3), C.lensMin, C.lensMax)];
+  },
+  mark(P, s) { const t = [s.mk[0], s.mk[1], PORT.mark.aimZ]; return [s.cam, t, lensFor(PORT.mark.width, Math.hypot(t[0] - s.cam[0], t[1] - s.cam[1], t[2] - s.cam[2]))]; },
+  abreast(P, s, T) {
+    const O = PORT.ovl, u = clamp((T - s.t0) / Math.max(s.t1 - s.t0, 1e-6), 0, 1), e = u * u * (3 - 2 * u);
+    let fx = 0, fy = 0; for (let t = T - O.turnS; t <= T + O.turnS + 1e-6; t += .1) for (const k of [s.lead, s.trail]) { const q = portAt(P, k, t); if (q) { fx += Math.cos(q.a); fy += Math.sin(q.a); } }
+    const L = Math.hypot(fx, fy) || 1; fx /= L; fy /= L;
+    const lx = -fy * s.tside, ly = fx * s.tside, az = O.azim * D2R, dx = fx * Math.cos(az) + lx * Math.sin(az), dy = fy * Math.cos(az) + ly * Math.sin(az);
+    const ps = [s.lead, s.trail].map(k => portAt(P, k, T)), pts = [];
+    let bow = null; for (const q of ps) { const b = [q.x + Math.cos(q.a) * BOW_TIP, q.y + Math.sin(q.a) * BOW_TIP]; if (!bow || b[0] * fx + b[1] * fy > bow[0] * fx + bow[1] * fy) bow = b; pts.push(b, [q.x - Math.cos(q.a) * HULL_STERN, q.y - Math.sin(q.a) * HULL_STERN]); }
+    const d = O.d0 + (O.d1 - O.d0) * e, loc = [bow[0] + dx * d, bow[1] + dy * d, O.h0 + (O.h1 - O.h0) * e];
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length, R = Math.max(...pts.map(p => Math.hypot(p[0] - cx, p[1] - cy)));
+    return [loc, [cx, cy, .6], lensFor(2 * (R + O.margin), Math.hypot(cx - loc[0], cy - loc[1], .6 - loc[2]))];
+  },
+  fly(P, s, T) { const q = portAt(P, s.k, T), F = PORT.fly, dd = Math.max(0, Math.hypot(q.x - s.loc[0], q.y - s.loc[1]) - 6); return [s.loc, [q.x, q.y, .55], 20 + 40 * (1 - Math.exp(-dd / 20))]; },
+  finish(P, s, T) {
+    const r = P.rows.find(q => q.no === s.no); if (!r) return null; const p = r.b;
+    const cy = -Math.min(50, -backY(0) - 3), cam = [VENUE.slitK * cy, cy, 7], tx = clamp(p.x, -70, 70);
+    return [cam, [tx, p.y, .6], lensFor(20, Math.hypot(tx - cam[0], p.y - cam[1], .6 - cam[2]))];
+  },
+};
