@@ -54,9 +54,9 @@ const VENUES_GEO = {
     // d410: 外の上限 46 → 41（スリットの壁は約51m、自分で外に構えても壁まで10m）。CPUの位置は同じ
     lanes: [8, 14.3, 20.6, 25.9, 31.2, 36.5], laneMax: 41, pitX: -262, spotRoom: 25 },
   // d421 大村 (まえ 2026-12-02: 次の会場、今年のGPに間に合わせる。水面図はまえ提供 game/notes/venue_omura/omura_water_2026-12-02.png).
-  // 実名は出さない — 表示名は架空「長崎競艇場」（まえ 2026-12-02）。id 'omura' は中の名前（TA記録・リプレイの場ID）。
+  // 実名は出さない — 表示名は架空「長崎競艇場」（まえ 2026-12-02）。先行リプレイ動画のため名前は伏せて「？？？競艇場」（まえ 2026-12-02: 見た目だけでどこか考えてもらう）— 公開時に name を realName に戻す。id 'omura' は中の名前（TA記録・リプレイの場ID）。
   // 開発中は VENUE_DEV（ネット上の公開版・体験版では選べない）。マーク間300m、大時計はスタンド側の中央。
-  omura: { id: 'omura', name: '長崎競艇場', courseVersion: 3, taSuffix: '.omura',
+  omura: { id: 'omura', name: '？？？競艇場', realName: '長崎競艇場', courseVersion: 3, taSuffix: '.omura',
     stand: [[-150, 71], [0, 58], [150, 48]],   // スタンド側: 2M 71 m / 中央 58 m / 1M 48 m
     back: [[-150, 70], [0, 84], [150, 103]],   // 対岸側:   2M 70 m / 中央 84 m / 1M 103 m（1M 側が広い）
     behind1: 106, behind2: 104,                // 1M の後ろ 106 m / 2M の後ろ 104 m
@@ -70,7 +70,9 @@ const VENUES_GEO = {
 const VENUE_DEV = ['omura'];
 // d422 the look round the water (log header.venue.scenery, the game's 3D): なにわ = city, 大村 = seaside (real-map town), else suburban
 const venueScenery = id => id === 'suminoe' ? 'urban' : id === 'omura' ? 'seaside' : 'suburban';
-const venueDevOn = () => { try { return !/github\.io$/i.test(location.hostname) && typeof TRIAL === 'undefined'; } catch (e) { return false; } };
+// d422 (まえ: アーティファクトではリプレイログを保存できない → 本体だけ最新に、体験版はまだ出さない): the main game shows the dev venues everywhere
+// (its github.io page too); the trial never does (TRIAL defined, or the trial repo's page)
+const venueDevOn = () => { try { return typeof TRIAL === 'undefined' && !/honor-for-gp-trial/i.test(location.pathname); } catch (e) { return false; } };
 const VENUE_LIST = ['standard', 'suminoe', ...VENUE_DEV];   // (VENUE_DEV ones are dropped where venueDevOn() is false: venueAllowed)
 const venueAllowed = id => !!VENUES_GEO[id] && (!VENUE_DEV.includes(id) || venueDevOn());
 let VENUE = VENUES_GEO.standard;

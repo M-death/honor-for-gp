@@ -1547,10 +1547,12 @@ function starsStep(rain) {
 // racers; 'venue' = the venue's name and the race; 'ad' = one picture from VISION.ads in turn (skipped while there are none). To put ads
 // in later: VISION.ads.push({ src: 'ads/xxx.webp' }) (any wide picture, drawn to fill the screen); no other change needed.
 const VISION = { h: 256, bg: '#05080f', ink: '#e8eef6', dim: '#8796a8', lit: '#ffd25a',
-  slides: [{ id: 'card', sec: 12 }, { id: 'venue', sec: 4 }, { id: 'ad', sec: 6 }], ads: [] };
+  slides: [{ id: 'card', sec: 12 }, { id: 'ad', sec: 6 }], ads: [{ draw: 'gp' }] };   // d422 (まえ: 会場名は出さず、本物のGPの宣伝を): no venue slide
+// the real GRAND PRIX's dates, drawn by us (text only — not the official emblem or banner art)
+const VISION_GP = { top: '41st グランプリ', title: 'THE GRAND PRIX', year: '2026.', days: [['12/15', 'TUE'], ['16', 'WED'], ['17', 'THU'], ['18', 'FRI'], ['19', 'SAT'], ['20', 'SUN']], col: '#ffe81a' };
 const vision = { mesh: null, cv: null, tex: null, key: '', t: 0, i: 0, at: 0, ad: 0, img: new Map() };
 function visionAd() {   // the current ad's picture once it has loaded (null until then / when there are none)
-  const A = VISION.ads; if (!A.length) return null; const a = A[vision.ad % A.length]; if (!a || !a.src) return null;
+  const A = VISION.ads; if (!A.length) return null; const a = A[vision.ad % A.length]; if (!a) return null; if (a.draw) return a; if (!a.src) return null;
   let im = vision.img.get(a.src); if (!im) { im = new Image(); im.onload = () => { vision.key = ''; }; im.src = a.src; vision.img.set(a.src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
@@ -1569,7 +1571,15 @@ function visionStep() {
   const cv = vision.cv; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; if (vision.tex) { vision.tex.dispose(); vision.tex = null; } }
   const g = cv.getContext('2d'); g.fillStyle = VISION.bg; g.fillRect(0, 0, W, H);
   const cw = W / 6, font = s => `bold ${s}px "Zen Kaku Gothic New", "Hiragino Sans", sans-serif`;
-  if (slide === 'ad') { const im = visionAd(); if (im) { const k = Math.max(W / im.naturalWidth, H / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k; g.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih); } }
+  if (slide === 'ad' && visionAd() && visionAd().draw === 'gp') {
+    const G = VISION_GP; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.fillStyle = G.col; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const it = (txt, x, y, px) => { g.save(); g.translate(x, y); g.transform(1, 0, -.18, 1, 0, 0); g.font = `900 ${px}px "Arial Black", "Helvetica Neue", "Zen Kaku Gothic New", sans-serif`; g.fillText(txt, 0, 0); const w = g.measureText(txt).width; g.restore(); return w; };
+    g.save(); g.font = `900 ${H * .5}px "Arial Black", sans-serif`; const tw = g.measureText(G.title).width; g.restore();
+    const k = Math.min(1, (W * .9) / (tw * 1.05)), x0 = Math.max(W * .03, (W - tw * k) / 2);   // the block centred
+    it(G.top, x0 + H * .1, H * .2, H * .15); it(G.title, x0, H * .63, H * .5 * k);
+    let x = x0 + H * .05; x += it(G.year, x, H * .93, H * .13) + H * .03;
+    for (const [d, w] of G.days) { x += it(d, x, H * .96, H * .3) + H * .02; g.font = `bold ${H * .07}px sans-serif`; w.split('').forEach((c, j) => g.fillText(c, x, H * .74 + j * H * .08)); x += H * .1; if (x > W * .97) break; }
+  } else if (slide === 'ad') { const im = visionAd(); if (im) { const k = Math.max(W / im.naturalWidth, H / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k; g.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih); } }
   else if (slide === 'venue') {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = VISION.ink; g.font = font(H * .42); g.fillText(VENUE.name || '', W / 2, H * .42);
     g.fillStyle = VISION.lit; g.font = font(H * .16); g.fillText('Honor for GP', W / 2, H * .8);
@@ -2058,5 +2068,5 @@ function boot() {
   requestAnimationFrame(render);
   return booting;
 }
-window.View3D = { ready: false, sunOff: SUN_OFF, get cam() { return camera ? camera.position.toArray().map(v => +v.toFixed(2)) : null; }, setMode, toggle: toggleDisp, get last() { return lastMode(); }, get mode() { return mode; }, look, lens, sky: sky3, get draws() { return draws3d; }, get ms() { return ms3d; }, get info() { return { tier: tierNow, label: Q.label, water: waterNow(), tris: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0, geo: renderer ? renderer.info.memory.geometries : 0, tex: renderer ? renderer.info.memory.textures : 0, prog: renderer && renderer.info.programs ? renderer.info.programs.length : 0, lods: [...actors.values()].map(a => a.lod).join("") }; } };
+window.View3D = { ready: false, sunOff: SUN_OFF, vision: { VISION, vision }, get cam() { return camera ? camera.position.toArray().map(v => +v.toFixed(2)) : null; }, setMode, toggle: toggleDisp, get last() { return lastMode(); }, get mode() { return mode; }, look, lens, sky: sky3, get draws() { return draws3d; }, get ms() { return ms3d; }, get info() { return { tier: tierNow, label: Q.label, water: waterNow(), tris: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0, geo: renderer ? renderer.info.memory.geometries : 0, tex: renderer ? renderer.info.memory.textures : 0, prog: renderer && renderer.info.programs ? renderer.info.programs.length : 0, lods: [...actors.values()].map(a => a.lod).join("") }; } };
 setMode(mode);

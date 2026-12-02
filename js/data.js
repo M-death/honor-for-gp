@@ -121,7 +121,7 @@ const VENUES = {
      (stHard: コース別のタイミングの読みにくさ ×、インほどやりやすい)。2Mのうねりでツケマイより差し。潮は穏やか、干満差は最大で約1m (amp 45)。
      満潮: 2Mの防波堤の下が湾とつながっていて独特のうねり → まくりが決まりにくくインが強い、2コースの差しが有利 (swell zone 2M)。
      干潮: 静かで時計の出る水面、地力とモーター (lowCalm)。下げ潮の1M差し場が広くなる件は未実装。 */
-  omura: { name: '長崎競艇場', water: '海水',
+  omura: { name: '？？？競艇場', realName: '長崎競艇場', water: '海水',
     tide: { amp: 45, flow: 0.05, dir: [1, 0], bankK: 0.5, windK: 2, swell: { from: 0.4, cm: 3, zone: { x: -150, y: 0, r: 90 }, grip: 0.05 }, lowCalm: 0.4 },
     wind: { strongP: 0.08, base: [0, 2.5], strong: [3.5, 6.5], stormP: 0.02, storm: [7, 10], gust: [0.8, 1.2], dirW: [1, 1, 2, 1], dirWS: { winter: [1, 3, 2, 1] }, keepP: 0.2 },
     rain: { storm: 0.8, strong: 0.25, calm: 0.08 },
