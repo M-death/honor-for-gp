@@ -72,7 +72,8 @@ const VENUE_DEV = ['omura'];
 const venueScenery = id => id === 'suminoe' ? 'urban' : id === 'omura' ? 'seaside' : 'suburban';
 // d422 (まえ: アーティファクトではリプレイログを保存できない → 本体だけ最新に、体験版はまだ出さない): the main game shows the dev venues everywhere
 // (its github.io page too); the trial never does (TRIAL defined, or the trial repo's page)
-const venueDevOn = () => { try { return typeof TRIAL === 'undefined' && !/honor-for-gp-trial/i.test(location.pathname); } catch (e) { return false; } };
+// (まえ: 本体の github.io では URL に ?dev を付けて開いた時だけ — 普通に開いた人には見せない)
+const venueDevOn = () => { try { return typeof TRIAL === 'undefined' && !/honor-for-gp-trial/i.test(location.pathname) && (!/github\.io$/i.test(location.hostname) || /[?&]dev\b/.test(location.search)); } catch (e) { return false; } };
 const VENUE_LIST = ['standard', 'suminoe', ...VENUE_DEV];   // (VENUE_DEV ones are dropped where venueDevOn() is false: venueAllowed)
 const venueAllowed = id => !!VENUES_GEO[id] && (!VENUE_DEV.includes(id) || venueDevOn());
 let VENUE = VENUES_GEO.standard;
