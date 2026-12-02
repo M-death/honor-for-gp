@@ -34,7 +34,7 @@ function rpvPrep(d) {
   const fr = d.frames, hz = (d.timing && d.timing.sampleHz) || 60;
   const rows = order.map((no, k) => {
     const en = ents.find(e => e.no === no) || {};
-    return { no, k, b: { x: 0, y: 0, a: 0, v: 0 }, inp: { thr: 0, steer: 0, roll: 0, pitch: 0 }, col: en.colors || [PLAYER_STYLE.hull, PLAYER_STYLE.num], prof: { top: false },
+    return { no, k, b: { x: 0, y: 0, a: 0, v: 0, tilt: +en.tilt || 0 }, inp: { thr: 0, steer: 0, roll: 0, pitch: 0 }, col: en.colors || [PLAYER_STYLE.hull, PLAYER_STYLE.num], prof: { top: false },
       name: en.name || null, helmet: en.helmet || null, racerId: en.racerId || null,
       body: en.body ? { sex: en.body.sex, height: en.body.heightCm, weight: en.body.weightKg } : null,   // d415: 3D draws the rider from the log (女子・身長→伏せ姿勢・ヘルメット)
       cls: en.class || null, course: en.course || null, wake: [], gone: false, out: null, fin: null, flying: false, passed1M: false, laps: 0, rk: 0, land: land.get(no) || [] };

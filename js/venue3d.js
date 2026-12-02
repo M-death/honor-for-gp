@@ -257,7 +257,9 @@ function skyline(put, seed, x0, x1, yFront, rot, depth = 230, gap = 6) {
 /* ---------- build ---------- */
 // ctx: { level (1 スマホリッチ, 2 PC), tod, urban, bank, standY, backY, course, slitK, outline, poles }
 export function buildVenue3d(ctx) {
-  const night = NIGHT_OF[ctx.tod] ?? 0, g = new THREE.Group(), noRefl = [], S = VENUE3D.stand;
+  const night = NIGHT_OF[ctx.tod] ?? 0, g = new THREE.Group(), noRefl = [];
+  const CD = ctx.scenery === 'seaside' ? cityData(ctx.venueId, ctx.rebuild) : null; let screen = null;
+  const S = CD && CD.stand ? { ...VENUE3D.stand, x0: CD.stand.x[0], x1: CD.stand.x[1] } : VENUE3D.stand;   // d422 the stand's span by venue (大村 −133…136)
   const by = x => -ctx.standY(x), far = x => -ctx.backY(x);   // Blender y of the stand-side bank (−) / the far bank (+)
   const z = ctx.bank;
   // 手すり
@@ -286,7 +288,9 @@ export function buildVenue3d(ctx) {
   }
   const xMin = ctx.course.xMin, xMax = ctx.course.xMax, xs = []; for (let x = xMin - 20; x <= xMax + 20; x += 10) xs.push(x);
   const farMax = Math.max(...xs.map(far)), nearMax = Math.max(...xs.map(x => ctx.standY(x)));
-  if (ctx.urban) {
+  if (ctx.scenery === 'seaside') {
+    if (CD) screen = realCity(g, CD, ctx, night);
+  } else if (ctx.urban) {
     const C = VENUE3D.city, gp = C.gap, xa = xMin - gp - 30, xb = xMax + gp + 20, by_kind = {};
     const put = (kind, M) => (by_kind[kind] = by_kind[kind] || []).push(M);
     [[xa, -120], [-120, 60], [60, xb]].forEach(([a, b], j) => skyline(put, 31 + j, a, b, Math.max(far(a), far((a + b) / 2), far(b)) + gp + 14, 0));
@@ -323,6 +327,99 @@ export function buildVenue3d(ctx) {
     g.add(instanced(models.floodlight_mast, M, night)); lampH = z + VENUE3D.mast.lampAt * s;
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-  return { g, noRefl, lampH, stand: true };
+  return { g, noRefl, lampH, stand: true, screen };   // screen: the big screen's face (play3d draws the race card on it)
 }
 const MKX = ctx => (ctx.course.xMax - ctx.course.xMin) / 2;
+
+/* ---------- d422 海辺の場 (大村 = 長崎競艇場, まえ 2026-12-02): the real-map town from the replay's export (replay 0.63
+   export_game.py → tools/city_prep.py → js/hfgp3d-city-<id>.js, game coords). Loaded only when the venue is chosen.
+   The land/sea image on a big plane (white = land), the sea under it, the quay strip round the water (play3d), the town
+   as one merged mesh per facade (walls with metre UVs for the window shader) + one for the roofs, roads as flat strips,
+   the big screen, wind nets and the sound wall on the far bank. 地図データ © OpenStreetMap contributors (ODbL). ---------- */
+export const CITY3D = { maxD: { 1: 650, 2: 1050 }, roads: { 1: 500, 2: 1050 },   // m from the water's centre (the 3D fog closes at ~520 m from the camera)
+  land: [.13, .15, .105], landNight: .35, sea: { day: 0x2c5566, evening: 0x4a4650, night: 0x0a1320 },
+  road: [.12, .12, .13], rail: [.2, .18, .16], river: [.03, .06, .06], park: [.16, .24, .11] };
+const cityLoad = {};
+export function cityData(id, then) {
+  const C = window.HFGP_CITY && window.HFGP_CITY[id]; if (C) return C;
+  if (!cityLoad[id]) cityLoad[id] = loadScript(new URL(`./hfgp3d-city-${id}.js`, import.meta.url).href).then(() => then && then(), e => console.warn('3D視点（町並み）:', e));
+  return null;
+}
+export function cityCredit(id) { const C = window.HFGP_CITY && window.HFGP_CITY[id]; return C ? C.credit : ''; }
+function realCity(g, C, ctx, night) {
+  const z = ctx.bank, lvl = ctx.level, maxD = CITY3D.maxD[lvl] || 1000, dk = 1 - night * .65;
+  // land: the image on the export's plane (uv given at the corners, ClampToEdge carries the coast on)
+  const tex = new THREE.TextureLoader().load(C.land.corners ? C.land.png : '');
+  tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  // the plane with the race water cut out (the map has land where the log's water runs past the real breakwater / at the pit);
+  // uv by the affine map of the corners (the plane is a turned rectangle)
+  const K = C.land.corners, ax = K[1].x - K[0].x, ay = K[1].y - K[0].y, bx = K[3].x - K[0].x, by2 = K[3].y - K[0].y, det = ax * by2 - ay * bx;
+  const shp = new THREE.Shape(K.map(k => new THREE.Vector2(k.x, k.y))); shp.holes.push(new THREE.Path(ctx.outline.map(([x, y]) => new THREE.Vector2(x, y))));
+  const lg = new THREE.ShapeGeometry(shp); lg.rotateX(Math.PI / 2); lg.translate(0, z - .03, 0);
+  { const P = lg.attributes.position, uv = new Float32Array(P.count * 2);
+    for (let i = 0; i < P.count; i++) { const dx = P.getX(i) - K[0].x, dy = P.getZ(i) - K[0].y, a = (dx * by2 - dy * bx) / det, b = (ax * dy - ay * dx) / det;
+      uv[i * 2] = K[0].u + a * (K[1].u - K[0].u) + b * (K[3].u - K[0].u); uv[i * 2 + 1] = K[0].v + a * (K[1].v - K[0].v) + b * (K[3].v - K[0].v); }
+    lg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
+  g.add(new THREE.Mesh(lg, new THREE.MeshLambertMaterial({ color: lin(...CITY3D.land).multiplyScalar(dk * 2.2), alphaMap: tex, alphaTest: .5, side: THREE.DoubleSide })));
+  // flat things on the land: parks, roads, rail, rivers (a hair above it, nearest first so far ones can go on a phone)
+  const fl = { road: [], rail: [], river: [], park: [] }, rMax = CITY3D.roads[lvl] || 700;
+  for (const a of C.areas || []) { const k = a[0]; if (!/park|grass|wood|forest|pitch|scrub/.test(k)) continue;
+    const pts = []; for (let i = 1; i < a.length; i += 2) pts.push(new THREE.Vector2(a[i] / 10, a[i + 1] / 10));
+    const tri = THREE.ShapeUtils.triangulateShape(pts, []); for (const t of tri) for (const j of t) fl.park.push(pts[j].x, z - .01, pts[j].y); }
+  for (const l of C.lines || []) {
+    const k = l[0], w = l[1], key = /^rail/.test(k) ? 'rail' : /river/.test(k) ? 'river' : 'road', P = [];
+    for (let i = 3; i < l.length; i += 2) P.push([l[i] / 10, l[i + 1] / 10]);
+    if (Math.min(...P.map(([x, y]) => Math.hypot(x, y))) > rMax) continue;
+    const h = key === 'river' ? -.005 : .005 + (l[2] ? 0 : 0);
+    for (let i = 0; i < P.length - 1; i++) { const [x1, y1] = P[i], [x2, y2] = P[i + 1], L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L * w / 2, ny = (x2 - x1) / L * w / 2;
+      fl[key].push(x1 + nx, z + h, y1 + ny, x1 - nx, z + h, y1 - ny, x2 - nx, z + h, y2 - ny, x1 + nx, z + h, y1 + ny, x2 - nx, z + h, y2 - ny, x2 + nx, z + h, y2 + ny); }
+  }
+  for (const [k, arr] of Object.entries(fl)) { if (!arr.length) continue;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); geo.computeVertexNormals();
+    const m = new THREE.MeshLambertMaterial({ color: lin(...CITY3D[k]).multiplyScalar(dk * 2), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    g.add(new THREE.Mesh(geo, m)); }
+  // the town: walls per facade style (u = metres along, v = metres up, as the replay's _building), roofs together
+  const walls = C.st.map(() => ({ p: [], f: [] })), roof = [];
+  for (const b of C.b) {
+    if (b[2] > maxD) break;   // nearest first
+    const W = walls[b[0]], h = b[1] / 10, P = []; for (let i = 3; i < b.length; i += 2) P.push([b[i] / 10, b[i + 1] / 10]);
+    let acc = (b[3] * 7 + b[4] * 13) % 500;
+    for (let i = 0; i < P.length; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length], L = Math.hypot(x2 - x1, y2 - y1);
+      W.p.push(x1, z, y1, x2, z, y2, x2, z + h, y2, x1, z, y1, x2, z + h, y2, x1, z + h, y1);
+      W.f.push(acc, 0, acc + L, 0, acc + L, h, acc, 0, acc + L, h, acc, h); acc += L; }
+    const v2 = P.map(([x, y]) => new THREE.Vector2(x, y));
+    for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) for (const j of t) roof.push(P[j][0], z + h, P[j][1]);
+  }
+  C.st.forEach((style, i) => { const W = walls[i]; if (!W.p.length) return;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(W.p, 3)); geo.setAttribute('fuv', new THREE.Float32BufferAttribute(W.f, 2)); geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, facadeMat(style, night, 11 + i * 17))); });
+  if (roof.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(roof, 3)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, plainMat('roof', night))); }
+  // the far bank's fittings (replay venue_build.py big_screen / wind_net / sound_wall)
+  const F = C.features || {}, backAt = (x, set) => ctx.backY(x) - set;   // game y of a line `set` m behind the far bank
+  const fence = (pts, h, mat, poleEvery = 10) => { const p = [];
+    for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; p.push(x1, z, y1, x2, z, y2, x2, z + h, y2, x1, z, y1, x2, z + h, y2, x1, z + h, y1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, mat));
+    const pm = plainMat('dark_metal', night), M = [];
+    for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / poleEvery));
+      for (let j = 0; j <= n; j++) M.push(new THREE.Matrix4().makeTranslation(x1 + (x2 - x1) * j / n, z + h / 2, y1 + (y2 - y1) * j / n)); }
+    const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(.12, .12, h, 6), pm, M.length); M.forEach((m, i) => im.setMatrixAt(i, m)); g.add(im); };
+  const netMat = new THREE.MeshLambertMaterial({ color: lin(.10, .30, .16).multiplyScalar(dk * 1.6), transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false });
+  for (const n of F.windNets || []) {
+    if (n.side === 'back') { const [x0, x1] = n.x, k = Math.max(2, Math.floor((x1 - x0) / 10) + 1), pts = [];
+      for (let i = 0; i < k; i++) { const x = x0 + (x1 - x0) * i / (k - 1); pts.push([x, backAt(x, n.set ?? 9)]); } fence(pts, n.h || 10, netMat); }
+    else { const x = ctx.course.xMin - (n.off ?? 40); fence([[x, ctx.standY(ctx.course.xMin) + 10], [x, ctx.backY(ctx.course.xMin) - 10]], n.h || 10, netMat); }
+  }
+  if (F.soundWall) { const [x0, x1] = F.soundWall.x, pts = [];
+    for (let i = 0; i < 7; i++) { const x = x0 + (x1 - x0) * i / 6; pts.push([x, backAt(Math.min(x, ctx.course.xMax), F.soundWall.set ?? 9) - Math.max(0, x - 230) * .6]); }
+    fence(pts, F.soundWall.h || 6, plainMat('concrete', night), 4); }
+  if (F.bigScreen) { const B = F.bigScreen, [x0, x1] = B.x, w = (x1 - x0) * .82, h = B.h || 15, z0 = z + (B.z0 ?? 7), xc = (x0 + x1) / 2;
+    const yb = Math.min(backAt(x0, 0), backAt(xc, 0), backAt(x1, 0)) - (B.set ?? 14), th = Math.atan2(-(backAt(x1, 0) - backAt(x0, 0)), x1 - x0);
+    const grp = new THREE.Group(); grp.position.set(xc, 0, yb); grp.rotation.y = th;
+    const box = (w2, h2, d2, y, zz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), m); o.position.set(0, y, zz); grp.add(o); };
+    box(w + 12, z0 - .5 - z, 12, (z + z0 - .5) / 2, -8, plainMat('concrete', night));                 // 台の建物 (behind the screen)
+    box(w + 1.6, h + 1.6, 2.2, z0 + h / 2, -1.1, plainMat('dark_metal', night));                        // 枠
+    const sm = new THREE.MeshStandardMaterial({ color: 0x020408, roughness: .25, emissive: new THREE.Color(.02, .10, .22), emissiveIntensity: .4 + night * 1.6 });
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sm); sc.position.set(0, z0 + h / 2, .02); grp.add(sc);   // faces +z = toward the water
+    sc.userData.aspect = w / h; g.add(grp); return sc; }
+  return null;
+}

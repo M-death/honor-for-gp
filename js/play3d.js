@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { loadAssetSet, LANE_COLORS } from '../hfgp3d/runtime/boat_actor.js';
 import { GLTFLoader } from '../hfgp3d/viewer/vendor/GLTFLoader.js';
-import { buildVenue3d, loadVenueModels, venueReady } from './venue3d.js';
+import { buildVenue3d, loadVenueModels, venueReady, CITY3D, cityCredit } from './venue3d.js';
 
 const V3 = { modes: ['2d', 'chase', 'racer', 'top'], names: { '2d': '2D', chase: '追尾', racer: 'レーサー', top: '上空' }, key: 'honorGP.view3d', lastKey: 'honorGP.view3dLast',
   cams: { follow: '追いかけ', close: '拡大', auto: '全艇' },   // d286 (まえ): 表示 2D／3D, then the 視点 inside it; 上空 frames like the 2D カメラ
@@ -214,7 +214,14 @@ const SKY_SEASON = { spring: ['#6aa3d4', '#c4dbe8', '#e9ede4'], summer: ['#3a7fc
 function skyDome(t) {
   const [top, mid, low] = (t === 'day' && SKY_SEASON[skySeason]) || FAR.sky[t] || FAR.sky.day, geo = new THREE.SphereGeometry(1200, 24, 16), pos = geo.attributes.position, col = [];
   const cT = new THREE.Color(top), cM = new THREE.Color(mid), cL = new THREE.Color(low), c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) { const h = pos.getY(i) / 1200; if (h < 0) c.copy(cL); else if (h < .18) c.lerpColors(cL, cM, h / .18); else c.lerpColors(cM, cT, Math.min(1, (h - .18) / .6)); col.push(c.r, c.g, c.b); }
+  // d422 夕焼け (まえ: 夕陽を特に綺麗に): the evening sky glows round the sun's azimuth — gold at the horizon under the sun, a wide
+  // orange band, rose and violet above and on the far side (EVE3.glow), instead of one colour all round
+  const eve = t === 'evening', saz = Math.atan2(SUN_OFF.z, SUN_OFF.x), cG = new THREE.Color(EVE3.gold), cO = new THREE.Color(EVE3.orange), cR = new THREE.Color(EVE3.rose), cV = new THREE.Color(EVE3.violet), cA = new THREE.Color(EVE3.anti);
+  for (let i = 0; i < pos.count; i++) { const h = pos.getY(i) / 1200; if (h < 0) c.copy(cL); else if (h < .18) c.lerpColors(cL, cM, h / .18); else c.lerpColors(cM, cT, Math.min(1, (h - .18) / .6));
+    if (eve) { const k = (Math.cos(Math.atan2(pos.getZ(i), pos.getX(i)) - saz) + 1) / 2, hh = Math.max(0, h);   // 1 toward the sun, 0 away
+      const band = Math.exp(-hh * hh / (.012 + .05 * k * k)), sunGlow = Math.pow(k, 6) * Math.exp(-hh / .09);
+      c.lerp(cV, Math.min(1, hh * 1.6) * .55).lerp(k > .5 ? cO : cA, band * (k > .5 ? .55 + .45 * k : .45)).lerp(cR, band * (1 - band) * .6 * k).lerp(cG, sunGlow * .9); }
+    col.push(c.r, c.g, c.b); }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
   m.renderOrder = -2; return m;
@@ -263,7 +270,7 @@ function skyline(t, venue) {
 
 const TOD = {
   day: { sky: 0x9fc9e6, fog: 0xb4d3e4, hemi: [0xdfefff, 0x2a4a58, 1.5], sun: [0xffffff, 2.2], water: 0xffffff, ground: 0x7d8a7a },
-  evening: { sky: 0xe7a46f, fog: 0xd99a72, hemi: [0xffd2a8, 0x3a3040, 1.1], sun: [0xffb070, 1.8], water: 0xe8c0a0, ground: 0x6c625a },
+  evening: { sky: 0xe7a46f, fog: 0xd9946e, hemi: [0xffc8a0, 0x3a3048, 1.1], sun: [0xff9c58, 2.0], water: 0xe8b898, ground: 0x6c625a },   // d422 a touch warmer, the sun redder
   night: { sky: 0x070b1c, fog: 0x0a1026, hemi: [0x8090c0, 0x101420, 0.55], sun: [0xfff2d6, 0.9], water: 0x6d7f9a, ground: 0x23262e },
 };
 
@@ -334,7 +341,23 @@ function renderReflection(w, h) {
 /* ---------- course: water, banks, stand, marks, booms, the aerial wires ---------- */
 function shapeXY(pts) { const s = new THREE.Shape(); pts.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return s; }
 const flat = (geo, h) => { geo.rotateX(Math.PI / 2); geo.translate(0, h, 0); return geo; };   // shape (x, y) → world (x, h, y)
+// d422 the quay strip round the water: the outline pushed out w m along its own normals (mitre clamped)
+function quayRing(pts, w) {
+  const n = pts.length, ccw = pts.reduce((a, [x, y], i) => { const [x2, y2] = pts[(i + 1) % n]; return a + x * y2 - x2 * y; }, 0) > 0 ? 1 : -1;
+  return pts.map(([x, y], i) => { const [xa, ya] = pts[(i + n - 1) % n], [xb, yb] = pts[(i + 1) % n];
+    const n1 = [ (y - ya), -(x - xa) ], n2 = [ (yb - y), -(xb - x) ], l1 = Math.hypot(...n1) || 1, l2 = Math.hypot(...n2) || 1;
+    let nx = n1[0] / l1 + n2[0] / l2, ny = n1[1] / l1 + n2[1] / l2; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+    const k = Math.min(2, 1 / Math.max(.5, (nx * n1[0] + ny * n1[1]) / l1));
+    return [x + ccw * nx * w * k, y + ccw * ny * w * k]; });
+}
+// d422 地図データ © OpenStreetMap contributors (ODbL): a small line at the corner while the real-map town is on screen
+let creditEl = null, creditTxt = '';
+function osmCredit(t) { creditTxt = t || ''; if (!creditEl) { creditEl = document.createElement('div'); creditEl.id = 'osmCredit';
+  creditEl.style.cssText = 'position:fixed;left:6px;bottom:4px;z-index:5;font:10px/1.2 sans-serif;color:rgba(255,255,255,.75);text-shadow:0 0 2px #000;pointer-events:none;display:none'; document.body.appendChild(creditEl); }
+  creditEl.textContent = creditTxt; syncCredit(); }
+function syncCredit() { if (!creditEl) return; const on = !!creditTxt && canvas && canvas.style.display === 'block' ? '' : 'none'; if (creditEl.style.display !== on) creditEl.style.display = on; }
 function buildWorld() {
+  if (!SUN_OFF.hold) Object.assign(SUN_OFF, SUN_BY_VENUE[VENUE.id] || SUN_DEF);   // d422 (hold: a check shot keeps its own)
   if (world) { scene.remove(world.g); world.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); }); }
   const g = new THREE.Group(), T = TOD[tod] || TOD.day, out = VENUE_OUTLINE.slice();
   // water
@@ -352,9 +375,14 @@ function buildWorld() {
   if (wMode === 'reflect') reflectOn(water); else refl = null;
   g.add(water);
   // ground around the water, with the water cut out; the bank top is 1 m up
-  const BANK = 1.0, R = 900, ground = new THREE.Shape([new THREE.Vector2(-R, -R), new THREE.Vector2(R, -R), new THREE.Vector2(R, R), new THREE.Vector2(-R, R)]);
+  // d422 海辺の場 (大村): the sea all round (2 m down) and only a quay strip of ground — the land is the real map (venue3d.js)
+  const BANK = 1.0, scen = venueScenery(VENUE.id), sea = scen === 'seaside' && Q.venue > 0, R = sea ? 1500 : 900, ground = new THREE.Shape([new THREE.Vector2(-R, -R), new THREE.Vector2(R, -R), new THREE.Vector2(R, R), new THREE.Vector2(-R, R)]);
   ground.holes.push(new THREE.Path(out.map(([x, y]) => new THREE.Vector2(x, y))));
-  g.add(new THREE.Mesh(flat(new THREE.ShapeGeometry(ground), BANK), new THREE.MeshLambertMaterial({ color: T.ground, side: THREE.DoubleSide })));
+  if (sea) {
+    g.add(new THREE.Mesh(flat(new THREE.ShapeGeometry(ground), -.15), new THREE.MeshLambertMaterial({ color: CITY3D.sea[tod] || CITY3D.sea.day, side: THREE.DoubleSide })));
+    const qs = new THREE.Shape(quayRing(out, 45).map(([x, y]) => new THREE.Vector2(x, y))); qs.holes.push(new THREE.Path(out.map(([x, y]) => new THREE.Vector2(x, y))));
+    g.add(new THREE.Mesh(flat(new THREE.ShapeGeometry(qs), BANK), new THREE.MeshLambertMaterial({ color: T.ground, side: THREE.DoubleSide })));
+  } else g.add(new THREE.Mesh(flat(new THREE.ShapeGeometry(ground), BANK), new THREE.MeshLambertMaterial({ color: T.ground, side: THREE.DoubleSide })));
   // the bank walls
   const wp = [];
   for (let i = 0; i < out.length; i++) {
@@ -365,8 +393,10 @@ function buildWorld() {
   g.add(new THREE.Mesh(wallGeo, new THREE.MeshLambertMaterial({ color: tod === 'night' ? 0x3a3d44 : 0xc9c4b6, side: THREE.DoubleSide })));
   // a plain stand building behind the stand-side bank (x −130…110, as the replay app has it)
   // d280: スマホリッチ / PC get the replay's venue (js/venue3d.js) instead of this box stand
-  const V3d = Q.venue > 0 && venueReady() ? buildVenue3d({ level: Q.venue, tod, urban: VENUE.id !== 'standard', bank: BANK, standY, backY, course: COURSE, slitK: VENUE.slitK || 0, outline: out, poles: NIGHT_POLES }) : null;
+  const V3d = Q.venue > 0 && venueReady() ? buildVenue3d({ level: Q.venue, tod, urban: scen === 'urban', scenery: scen, venueId: VENUE.id, rebuild: () => { tod = ''; }, bank: BANK, standY, backY, course: COURSE, slitK: VENUE.slitK || 0, outline: out, poles: NIGHT_POLES }) : null;
   if (V3d) g.add(V3d.g);
+  vision.mesh = V3d && V3d.screen; vision.key = ''; vision.at = 0;
+  osmCredit(V3d && sea ? cityCredit(VENUE.id) : '');
   const stand = new THREE.Group(), sm = new THREE.MeshLambertMaterial({ color: tod === 'night' ? 0x4a4e5a : 0xd8d6cf }), glass = new THREE.MeshBasicMaterial({ color: tod === 'night' ? 0xffe3a0 : 0x5a7f96 });
   for (let x = -130; x < 110; x += 30) {
     const y = standY(x + 15) + 14, b = new THREE.Mesh(new THREE.BoxGeometry(30, 14, 18), sm); b.position.set(x + 15, BANK + 7, y + 9); stand.add(b);
@@ -1291,8 +1321,12 @@ function camShake(t) {
 /* d299 (まえ: グラフィック効果 2 太陽のきらめき, 標準・スマホ軽量は無し): a low sun in the sky the light comes from, a path
    of glints on the water between the eye and the sun, and a lens flare when the sun is in view. Day and evening only (not in
    rain); looks only. */
-const SUN_OFF = { x: -95, z: -55 };   // d299: where the light comes from (was −60/−80): lower along the course, so the sun shows looking up the straights
-const GLARE = { el: { day: 17, evening: 6 }, dist: 1000, disc: { day: 120, evening: 120 }, path: { len: 700, w0: 8, w1: 160, a: 1.5, aEve: 1.1 },
+const SUN_OFF = { x: -95, z: -55 };
+// d422 the sun's side by venue (replay 0.64 sunset.py: 大村 in winter sets over the bay past the 2M, blender (−0.99, +0.12) → game (−0.99, −0.12))
+const SUN_BY_VENUE = { omura: { x: -108, z: -13 } }, SUN_DEF = { x: -95, z: -55 };
+// d422 夕焼けの空の色 (skyDome) と夕陽 (glare): gold under the sun, the orange band, rose between, violet overhead, dusk blue opposite
+const EVE3 = { gold: 0xffd27a, orange: 0xff8a3c, rose: 0xe86a7a, violet: 0x4a3f7a, anti: 0x8a6f9a, halo: 220, disc: 0xff9548 };   // d299: where the light comes from (was −60/−80): lower along the course, so the sun shows looking up the straights
+const GLARE = { el: { day: 17, evening: 3.5 }, dist: 1000, disc: { day: 120, evening: 150 }, path: { len: 700, w0: 8, w1: 160, w1Eve: 230, a: 1.5, aEve: 2.1 },   // d422 夕陽: lower, bigger, a wider and brighter golden path
   flare: [[0, 1.0, .30], [.35, .18, .13], [.55, .08, .2], [.8, .12, .1], [1.15, .26, .09], [1.45, .1, .15]] };   // [along, size × min(w,h), alpha]
 const glare = { g: null, disc: null, path: null, cv: null, ctx: null, dir: null, on: false };
 function glareTex(r, stops) { const c = document.createElement('canvas'); c.width = c.height = r * 2; const g = c.getContext('2d'), gr = g.createRadialGradient(r, r, 0, r, r, r);
@@ -1319,6 +1353,9 @@ function glareBuild() {
   glare.disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTex(64, [[0, 'rgba(255,255,250,1)'], [.25, 'rgba(255,250,225,.95)'], [.5, 'rgba(255,230,170,.35)'], [1, 'rgba(255,210,140,0)']]),
     blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
   glare.disc.renderOrder = -1; glare.g.add(glare.disc);
+  glare.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTex(64, [[0, 'rgba(255,200,130,.55)'], [.3, 'rgba(255,150,80,.25)'], [.65, 'rgba(255,110,70,.08)'], [1, 'rgba(255,90,60,0)']]),
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));   // d422 the evening sun's wide warm haze
+  glare.halo.renderOrder = -1; glare.g.add(glare.halo);
   glare.path = glintPath(); glare.g.add(glare.path);
   glare.cv = document.createElement('canvas'); glare.cv.id = 'flare3d'; glare.cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none';
   canvas.after(glare.cv); glare.ctx = glare.cv.getContext('2d');
@@ -1332,11 +1369,12 @@ function glareStep(t) {
   const dx = Math.cos(az) * Math.cos(el), dz = Math.sin(az) * Math.cos(el), dy = Math.sin(el);
   glare.disc.position.set(cp.x + dx * GLARE.dist, cp.y + dy * GLARE.dist, cp.z + dz * GLARE.dist);
   const ds = GLARE.disc[t]; glare.disc.scale.set(ds, ds, 1);
-  glare.disc.material.color.set(t === 'evening' ? 0xffb070 : 0xffffff);
+  glare.disc.material.color.set(t === 'evening' ? EVE3.disc : 0xffffff);
+  glare.halo.visible = t === 'evening'; glare.halo.position.copy(glare.disc.position); glare.halo.scale.set(EVE3.halo * 3, EVE3.halo * 1.6, 1);
   // the path runs from under the eye toward the sun's azimuth
-  glare.path.position.set(cp.x, .04, cp.z); glare.path.rotation.y = -az; glare.path.scale.set(GLARE.path.len, 1, GLARE.path.w1);
+  glare.path.position.set(cp.x, .04, cp.z); glare.path.rotation.y = -az; glare.path.scale.set(GLARE.path.len, 1, t === 'evening' ? GLARE.path.w1Eve : GLARE.path.w1);
   const U = glare.path.material.uniforms; U.t.value = performance.now() / 1000; U.a.value = t === 'evening' ? GLARE.path.aEve : GLARE.path.a;
-  U.col.value.set(t === 'evening' ? 0xffc080 : 0xfff6e6);
+  U.col.value.set(t === 'evening' ? 0xffa850 : 0xfff6e6);
   // lens flare: from the sun on screen through the centre
   const w = innerWidth, h = innerHeight; if (glare.cv.width !== w || glare.cv.height !== h) { glare.cv.width = w; glare.cv.height = h; }
   camera.updateMatrixWorld(); const v = glare.disc.position.clone().project(camera), g = glare.ctx; g.clearRect(0, 0, w, h);
@@ -1363,7 +1401,7 @@ function glareStep(t) {
    path of light on the water. The season: the 節's, otherwise the month. One mesh + one sprite — light; looks only.
    スマホ軽量: clouds and the moon, no light path. */
 const SKY3 = { r: 1150, elTop: 55, elBot: -2, drift: .0007, driftPer: .00035, moonDist: 1000, moonSize: 70, haloSize: 300, moonFrom: .06, moonTo: .72,
-  tint: { day: 0xffffff, evening: 0xffbf9c, night: 0x2a3142 }, rainTint: { day: 0xa8aeb4, evening: 0x9a8e88, night: 0x1c2029 },
+  tint: { day: 0xffffff, evening: 0xffa88e, night: 0x2a3142 }, rainTint: { day: 0xa8aeb4, evening: 0x9a8e88, night: 0x1c2029 },
   path: { w0: 4, w1: 60, a: 1.7, len: 650 }, synodic: 29.530589, newMoon: Date.UTC(2000, 0, 6, 18, 14) };
 const sky3 = { mesh: null, key: '', tex: new Map(), moon: null, halo: null, path: null, moonKey: '', azOff: 0 };   // (azOff: for checks only)
 function seasonNow() {
@@ -1445,6 +1483,10 @@ function moonTex(f) {   // f: lit fraction 0…1, the lit side to +x
 /* d338 (まえ: ナイトレースの夜空に星を): one Points cloud on the sky dome — about 1500 stars (600 on スマホ軽量), fewer and
    dimmer over the city (なにわ), fading toward the horizon, a slow twinkle; clear nights only. One draw call */
 const STARS = { n: 1500, nLite: 600, r: 1100, elMin: 4, city: .45 };
+// d422 海辺の夜空 (まえ: 月と星もなにわと比べ物にならないくらいはっきり、海辺なのだから、反射も美しく): scenery 'seaside' (大村) —
+// more and brighter stars and a faint Milky Way band, a bigger, clearer moon with a wider halo, a wider and brighter moon path on the water
+const SEA3 = { stars: 1.55, n: 2600, nLite: 1100, size: 1.3, milky: 1800, milkyLite: 700, moon: 1.2, halo: 1.35, haloOp: 1.25, path: 1.9, pathW: 1.6 };
+const seaSky = () => venueScenery(VENUE.id) === 'seaside';
 // (まえ: 季節で星座を入れ替えて、簡易的なのでいい) the bright figures of the season, by eye not by the clock: [az°, el°, stars [dx°, dy°, bright 0…1, red?]]
 // — one group ahead toward the 1M (+x), one toward the 2M, both on the side away from the stand; shapes as seen, not star charts
 const CONST3 = {
@@ -1458,12 +1500,22 @@ const CONST3 = {
            [194, 24, [[-8, 0, .8], [-4, 4, .8], [0, 0, .8], [4, 4, .8], [8, 2, .8]]]] };   // カシオペヤ
 let stars3 = null;
 function makeStars() {
-  const n = Q === GFX.tiers.lite ? STARS.nLite : STARS.n, pos = [], mag = [], ph = [], red = [];
+  const sea = seaSky(), lite = Q === GFX.tiers.lite, n = sea ? (lite ? SEA3.nLite : SEA3.n) : lite ? STARS.nLite : STARS.n, pos = [], mag = [], ph = [], red = [];
   let a = 12345; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
   for (let i = 0; i < n; i++) {
     const el = Math.asin(Math.sin(STARS.elMin * Math.PI / 180) + rnd() * (1 - Math.sin(STARS.elMin * Math.PI / 180))), az = rnd() * Math.PI * 2;
     pos.push(Math.cos(el) * Math.cos(az) * STARS.r, Math.sin(el) * STARS.r, Math.cos(el) * Math.sin(az) * STARS.r);
     mag.push(Math.pow(rnd(), 3) * .8); ph.push(rnd() * 6.28); red.push(0);
+  }
+  if (sea) {   // 天の川: faint stars thick along a great circle tilted across the sky, thinning off it
+    const m = lite ? SEA3.milkyLite : SEA3.milky, tilt = .9, rot = 2.1;
+    for (let i = 0; i < m; i++) {
+      const u = rnd() * Math.PI * 2, off = (rnd() + rnd() + rnd() - 1.5) * .16;
+      let x = Math.cos(u), y = off, z = Math.sin(u);
+      const y2 = y * Math.cos(tilt) - z * Math.sin(tilt), z2 = y * Math.sin(tilt) + z * Math.cos(tilt), x3 = x * Math.cos(rot) - z2 * Math.sin(rot), z3 = x * Math.sin(rot) + z2 * Math.cos(rot);
+      const L = Math.hypot(x3, y2, z3); if (y2 / L < Math.sin(STARS.elMin * Math.PI / 180)) continue;
+      pos.push(x3 / L * STARS.r, y2 / L * STARS.r, z3 / L * STARS.r); mag.push(Math.pow(rnd(), 4) * .35); ph.push(rnd() * 6.28); red.push(0);
+    }
   }
   for (const [az0, el0, pts] of CONST3[skySeason] || CONST3.autumn) for (const [dx, dy, b, r] of pts) {
     const el = (el0 + dy) * Math.PI / 180, az = (az0 + dx / Math.max(.3, Math.cos(el))) * Math.PI / 180;
@@ -1472,21 +1524,70 @@ function makeStars() {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('mag', new THREE.Float32BufferAttribute(mag, 1)); geo.setAttribute('ph', new THREE.Float32BufferAttribute(ph, 1)); geo.setAttribute('red', new THREE.Float32BufferAttribute(red, 1));
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { t: { value: 0 }, k: { value: 1 }, dpr: { value: 1 } },
-    vertexShader: `attribute float mag, ph, red; uniform float t, k, dpr; varying float vA, vR;
+    uniforms: { t: { value: 0 }, k: { value: 1 }, dpr: { value: 1 }, sz: { value: sea ? SEA3.size : 1 } },
+    vertexShader: `attribute float mag, ph, red; uniform float t, k, dpr, sz; varying float vA, vR;
       void main(){ vR = red; float h = normalize(position).y; vA = k * (.4 + .8 * mag) * smoothstep(.05, .35, h) * (.8 + .2 * sin(t * (1.5 + ph) + ph * 7.));
-        gl_PointSize = (1. + 2. * mag) * dpr; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+        gl_PointSize = (1. + 2. * mag) * dpr * sz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `varying float vA, vR; void main(){ vec2 d = gl_PointCoord - .5; float r = dot(d, d) * 4.; if (r > 1.) discard; float a = min(1., vA) * (1. - r); gl_FragColor = vec4(mix(vec3(.92, .95, 1.), vec3(1., .62, .45), vR) * a, a); }` });
   stars3 = new THREE.Points(geo, mat); stars3.frustumCulled = false; stars3.renderOrder = -1.45;   // (over the night sky band, which would otherwise veil them)
-  stars3.lite = Q === GFX.tiers.lite; stars3.season = skySeason; scene.add(stars3);
+  stars3.lite = lite; stars3.season = skySeason; stars3.sea = sea; scene.add(stars3);
 }
 function starsStep(rain) {
   const on = tod === 'night' && !rain && mode !== 'top';
   if (!stars3 && !on) return;
-  if (!stars3 || stars3.lite !== (Q === GFX.tiers.lite) || stars3.season !== skySeason) { if (stars3) { scene.remove(stars3); stars3.geometry.dispose(); stars3.material.dispose(); } makeStars(); }
+  if (!stars3 || stars3.lite !== (Q === GFX.tiers.lite) || stars3.season !== skySeason || stars3.sea !== seaSky()) { if (stars3) { scene.remove(stars3); stars3.geometry.dispose(); stars3.material.dispose(); } makeStars(); }
   stars3.visible = on; if (!on) return;
   stars3.position.copy(camera.position).setY(0);
-  const U = stars3.material.uniforms; U.t.value = performance.now() / 1000; U.k.value = VENUE.id !== 'standard' ? STARS.city : 1; U.dpr.value = renderer ? renderer.getPixelRatio() : 1;
+  const U = stars3.material.uniforms; U.t.value = performance.now() / 1000; U.k.value = { urban: STARS.city, seaside: SEA3.stars }[venueScenery(VENUE.id)] || 1;   // d422: was 'not standard' = city, so 大村 got the city's dim sky U.dpr.value = renderer ? renderer.getPixelRatio() : 1;
+}
+/* d422 大型ビジョン (まえ: 重いのはリプレイ側、ゲームは軽いのを — 選手6人の情報を横に並べて): one canvas on the big screen's face,
+   redrawn only when something on it changes (the order, the lap, an out boat) — six columns by lane: the lane colour and number,
+   the name (or class), class, course; once the race is on, each column also shows its running place, the leader's column lit. */
+// (まえ: 将来は広告も入れられるように、選手紹介と切り替え): the screen shows SLIDES in turn, each for `sec` s. 'card' = the six
+// racers; 'venue' = the venue's name and the race; 'ad' = one picture from VISION.ads in turn (skipped while there are none). To put ads
+// in later: VISION.ads.push({ src: 'ads/xxx.webp' }) (any wide picture, drawn to fill the screen); no other change needed.
+const VISION = { h: 256, bg: '#05080f', ink: '#e8eef6', dim: '#8796a8', lit: '#ffd25a',
+  slides: [{ id: 'card', sec: 12 }, { id: 'venue', sec: 4 }, { id: 'ad', sec: 6 }], ads: [] };
+const vision = { mesh: null, cv: null, tex: null, key: '', t: 0, i: 0, at: 0, ad: 0, img: new Map() };
+function visionAd() {   // the current ad's picture once it has loaded (null until then / when there are none)
+  const A = VISION.ads; if (!A.length) return null; const a = A[vision.ad % A.length]; if (!a || !a.src) return null;
+  let im = vision.img.get(a.src); if (!im) { im = new Image(); im.onload = () => { vision.key = ''; }; im.src = a.src; vision.img.set(a.src, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+function visionStep() {
+  const M = vision.mesh; if (!M || !M.parent || typeof fleet === 'undefined' || !fleet) return;
+  const now = performance.now(); if (now - vision.t < 300) return; vision.t = now;
+  // the slide: on to the next once this one's time is up (an ad slide with nothing to show is passed over)
+  const S = VISION.slides; if (!vision.at) vision.at = now;
+  if (now - vision.at > (S[vision.i % S.length].sec || 8) * 1000) { const was = S[vision.i % S.length].id; vision.i++; vision.at = now; if (was === 'ad') vision.ad++; }
+  for (let k = 0; k < S.length && S[vision.i % S.length].id === 'ad' && !visionAd(); k++) vision.i++;
+  const slide = S[vision.i % S.length].id;
+  const on = fleet.boats.some(r => r.st != null), rank = fleet.rank || fleet.boats;
+  const key = slide + vision.ad + (on ? 'r' : 'c') + rank.map(r => r.no + (r.out || r.flying || r.dq ? 'x' : '') + (r.fin != null ? 'f' : '')).join('') + '|' + fleet.boats.map(r => r.trait ? r.trait.course : 0).join('') + tod;
+  if (key === vision.key) return; vision.key = key;
+  const H = VISION.h, W = Math.round(H * (M.userData.aspect || 7)); if (!vision.cv) { vision.cv = document.createElement('canvas'); }
+  const cv = vision.cv; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; if (vision.tex) { vision.tex.dispose(); vision.tex = null; } }
+  const g = cv.getContext('2d'); g.fillStyle = VISION.bg; g.fillRect(0, 0, W, H);
+  const cw = W / 6, font = s => `bold ${s}px "Zen Kaku Gothic New", "Hiragino Sans", sans-serif`;
+  if (slide === 'ad') { const im = visionAd(); if (im) { const k = Math.max(W / im.naturalWidth, H / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k; g.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih); } }
+  else if (slide === 'venue') {
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = VISION.ink; g.font = font(H * .42); g.fillText(VENUE.name || '', W / 2, H * .42);
+    g.fillStyle = VISION.lit; g.font = font(H * .16); g.fillText('Honor for GP', W / 2, H * .8);
+  } else fleet.boats.forEach((r, i) => {
+    const x = i * cw, col = r.col || LANE_COL[i], place = rank.indexOf(r) + 1, out = r.out || r.flying || r.dq, lead = on && place === 1 && !out;
+    g.fillStyle = lead ? '#1a1608' : i % 2 ? '#0a1018' : '#070b13'; g.fillRect(x + 2, 0, cw - 4, H);
+    g.fillStyle = col[0]; g.fillRect(x + 8, 10, H * .42, H * .42); g.fillStyle = col[1]; g.font = font(H * .34); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(r.no, x + 8 + H * .21, 10 + H * .22);
+    g.textAlign = 'left'; g.fillStyle = VISION.ink; g.font = font(H * .17);
+    const nm = r.name || (r.player ? 'あなた' : `${r.no}号艇`); g.fillText(nm.length > 7 ? nm.slice(0, 7) : nm, x + 16 + H * .42, 10 + H * .12);
+    g.fillStyle = VISION.dim; g.font = font(H * .13);
+    const cls = typeof profJa === 'function' ? profJa(r.prof) : (r.prof && r.prof.name) || ''; g.fillText(String(cls).slice(0, 10), x + 16 + H * .42, 10 + H * .32);
+    g.fillText(r.trait && r.trait.course ? `${r.trait.course}コース` : '進入前', x + 12, H * .66);
+    if (on) { g.textAlign = 'right'; g.fillStyle = out ? '#c0392b' : lead ? VISION.lit : VISION.ink; g.font = font(H * .36);
+      g.fillText(out ? (r.flying ? 'F' : '欠') : r.fin != null ? `${place}着` : `${place}`, x + cw - 14, H * .74); }
+  });
+  if (!vision.tex) { vision.tex = new THREE.CanvasTexture(cv); vision.tex.colorSpace = THREE.SRGBColorSpace; vision.tex.anisotropy = 4; }
+  else vision.tex.needsUpdate = true;
+  const m = M.material; if (m.emissiveMap !== vision.tex) { m.map = vision.tex; m.emissiveMap = vision.tex; m.color.set(0xffffff); m.emissive.set(0xffffff); m.emissiveIntensity = tod === 'night' ? .9 : tod === 'evening' ? .75 : .6; m.needsUpdate = true; }
 }
 function skyStep(dt) {
   const e = typeof waterEnv !== 'undefined' && fleet && waterEnv, rain = !!(e && e.rain), style = rain ? 'rain' : skySeason || 'autumn';
@@ -1517,15 +1618,16 @@ function skyStep(dt) {
   // in the evening the moon stands its phase × 360° east of the (just set) sun: 三日月 low in the west, 上弦 high in the south, 満月 rising in the east
   const sunAz = Math.atan2(SUN_OFF.z, SUN_OFF.x), az = sunAz + ph * Math.PI * 2 + sky3.azOff, el = (ph <= .5 ? 6 + 9 * Math.pow(Math.max(0, Math.sin(ph * Math.PI * 2)), 1.5) : Math.max(4, 6 - (ph - .5) * 12)) * Math.PI / 180;   // kept low (6–15°) so it shows from the boat
   const cp = camera.position, dx = Math.cos(az) * Math.cos(el), dz = Math.sin(az) * Math.cos(el), dy = Math.sin(el), D = SKY3.moonDist;
-  sky3.moon.position.set(cp.x + dx * D, cp.y + dy * D, cp.z + dz * D); sky3.moon.scale.setScalar(SKY3.moonSize);
-  sky3.halo.position.copy(sky3.moon.position); sky3.halo.scale.setScalar(SKY3.haloSize * (.45 + .55 * f)); sky3.halo.material.opacity = .5 + .5 * f;
+  const sea = seaSky();
+  sky3.moon.position.set(cp.x + dx * D, cp.y + dy * D, cp.z + dz * D); sky3.moon.scale.setScalar(SKY3.moonSize * (sea ? SEA3.moon : 1));
+  sky3.halo.position.copy(sky3.moon.position); sky3.halo.scale.setScalar(SKY3.haloSize * (.45 + .55 * f) * (sea ? SEA3.halo : 1)); sky3.halo.material.opacity = Math.min(1, (.5 + .5 * f) * (sea ? SEA3.haloOp : 1));
   // turn the lit side toward the sun (below the horizon) on screen
   camera.updateMatrixWorld(); const E = camera.matrixWorld.elements;   // camera right = column 0, up = column 1
   const tx = Math.cos(sunAz) * .98 - dx, ty = -.2 - dy, tz = Math.sin(sunAz) * .98 - dz;   // moon → sun (just under the horizon), in the sky
   sky3.moon.material.rotation = Math.atan2(tx * E[4] + ty * E[5] + tz * E[6], tx * E[0] + ty * E[1] + tz * E[2]);
   if (sky3.path && sky3.path.visible) {
-    sky3.path.position.set(cp.x, .05, cp.z); sky3.path.rotation.y = -az; sky3.path.scale.set(SKY3.path.len, 1, SKY3.path.w1);
-    const U = sky3.path.material.uniforms; U.t.value = performance.now() / 1000; U.a.value = SKY3.path.a * (.25 + .75 * f) * (1.1 - el / 1.2);
+    sky3.path.position.set(cp.x, .05, cp.z); sky3.path.rotation.y = -az; sky3.path.scale.set(SKY3.path.len, 1, SKY3.path.w1 * (sea ? SEA3.pathW : 1));
+    const U = sky3.path.material.uniforms; U.t.value = performance.now() / 1000; U.a.value = SKY3.path.a * (.25 + .75 * f) * (1.1 - el / 1.2) * (sea ? SEA3.path : 1);
   }
 }
 
@@ -1616,14 +1718,14 @@ let last = 0, lost = false, draws3d = 0, ms3d = 0;
 function render(now) {
   requestAnimationFrame(render);
   pillText();   // d286: the 視点 pill follows the 2D カメラ too (cheap: only writes on a change)
-  if (mode === '2d' || !set || lost) { if (canvas.style.display !== 'none') { canvas.style.display = 'none'; light2d(false); } if (lens.cv) lens.cv.style.display = 'none'; if (glare.cv) glare.cv.style.display = 'none'; return; }
+  if (mode === '2d' || !set || lost) { if (canvas.style.display !== 'none') { canvas.style.display = 'none'; light2d(false); syncCredit(); } if (lens.cv) lens.cv.style.display = 'none'; if (glare.cv) glare.cv.style.display = 'none'; return; }
   // d336 (まえ: 電池消費が激しい → 省電力): 3Dのfps上限 (設定 なし／45／30) and, behind a menu / 結果 / 設定 or while paused,
   // only 5 pictures a second (the race keeps its own 1/120 s steps; only the 3D picture is drawn less often)
   const idle = paused || !running || OVL.some(o => !o.hidden);
   const capFps = Math.min(Q.fps || 999, PWR.cap || 999), FRAME_MS = idle ? 1000 / PWR.idleFps : capFps < 999 ? 1000 / capFps : 0;   // (スマホ軽量: 30 fps)
   if (FRAME_MS) { if (now < PWR.next - 2) return; PWR.next = Math.max(PWR.next + FRAME_MS, now - FRAME_MS); } else PWR.next = now;   // (45 on a 60 Hz screen: 3 frames of 4)
   if (!idle) slowWatch(now, capFps < 999 ? 1000 / capFps : 0); else slowW.t = 0;
-  if (canvas.style.display !== 'block') { canvas.style.display = 'block'; light2d(true); }
+  if (canvas.style.display !== 'block') { canvas.style.display = 'block'; light2d(true); syncCredit(); }
   draws3d++;   // d282 性能ログ: the 3D frames actually drawn (スマホ軽量 draws every other one)
   const t3 = performance.now();
   try { frame3d(now); } catch (e) { console.warn('3D視点:', e); if (!render.warned) { render.warned = true; } }
@@ -1666,7 +1768,7 @@ function frame3d(now) {
     const nose = cm ? cm.nose : lim((typeof willieMotion === 'function' ? willieMotion(b).nose : (b.wil || 0) * .30) + (b.trim || 0) * .14 + (b.porp || 0) * .045 * Math.sin(time * 18) + (b.hv || 0) * .025, -.12, .75);
     const rb = typeof rideBob === 'function' ? rideBob(b) : { h: 0, nose: 0 };   // d266 走りの揺れ (looks only)
     const sw = swellH(b.x, b.y), swN = sw ? (swellH(b.x + Math.cos(b.a) * 1.5, b.y + Math.sin(b.a) * 1.5) - swellH(b.x - Math.cos(b.a) * 1.5, b.y - Math.sin(b.a) * 1.5)) / 3 : 0;   // d300 riding the swell
-    a.setGameTransform({ x: b.x, y: b.y, hop: cm ? cm.hop + sw : fin(b.hop) + rb.h + sw + (typeof willieMotion === 'function' ? willieMotion(b).h * .5 : 0), modelYaw: -Math.PI / 2 - b.a, modelBank: cm ? cm.bank : lim(b.bank, -.65, .65) * V3.bank, nose: cm ? cm.nose : nose + rb.nose + swN });
+    a.setGameTransform({ x: b.x, y: b.y, hop: cm ? cm.hop + sw : fin(b.hop) + rb.h + sw + (typeof willieMotion === 'function' ? willieMotion(b).h * .5 : 0), modelYaw: -Math.PI / 2 - b.a, modelBank: cm ? cm.bank : lim(b.bank, -.65, .65) * V3.bank, nose: cm ? cm.nose : nose + rb.nose + swN + (typeof tiltNoseDeg === 'function' ? tiltNoseDeg(b, inp.thr) * D2R : 0) });   // d420 チルトの浮き
     const dist = Math.hypot(b.x - camera.position.x, b.y - camera.position.z) || 1;
     a.chooseLOD((mode === 'top' ? 3.3 * (cam.S || 20) : 3.3 * focal / dist) * lodK);
     // d280 (まえ: モンキーターンやウィリーターンの姿勢): the replay's 0.28 turn poses — 体重移動 smoothed over ~0.2 s, モンキー
@@ -1707,6 +1809,7 @@ function frame3d(now) {
   sun.position.set(me.x + SUN_OFF.x, 120, me.y + SUN_OFF.z); sun.target.position.set(me.x, 0, me.y);
   glareStep(tod);   // d299
   skyStep(dt);   // d303
+  visionStep();   // d422
   swellStep(dt);   // d300
   if (sun.castShadow) sun.shadow.camera.updateProjectionMatrix();
   camera.updateMatrixWorld(); if (refl && mode !== 'top') renderReflection(w * dpr, h * dpr);   // 上空: the mirror would only show the sky
@@ -1955,5 +2058,5 @@ function boot() {
   requestAnimationFrame(render);
   return booting;
 }
-window.View3D = { ready: false, setMode, toggle: toggleDisp, get last() { return lastMode(); }, get mode() { return mode; }, look, lens, sky: sky3, get draws() { return draws3d; }, get ms() { return ms3d; }, get info() { return { tier: tierNow, label: Q.label, water: waterNow(), tris: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0, geo: renderer ? renderer.info.memory.geometries : 0, tex: renderer ? renderer.info.memory.textures : 0, prog: renderer && renderer.info.programs ? renderer.info.programs.length : 0, lods: [...actors.values()].map(a => a.lod).join("") }; } };
+window.View3D = { ready: false, sunOff: SUN_OFF, get cam() { return camera ? camera.position.toArray().map(v => +v.toFixed(2)) : null; }, setMode, toggle: toggleDisp, get last() { return lastMode(); }, get mode() { return mode; }, look, lens, sky: sky3, get draws() { return draws3d; }, get ms() { return ms3d; }, get info() { return { tier: tierNow, label: Q.label, water: waterNow(), tris: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0, geo: renderer ? renderer.info.memory.geometries : 0, tex: renderer ? renderer.info.memory.textures : 0, prog: renderer && renderer.info.programs ? renderer.info.programs.length : 0, lods: [...actors.values()].map(a => a.lod).join("") }; } };
 setMode(mode);

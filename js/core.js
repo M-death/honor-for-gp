@@ -11,7 +11,7 @@ let VR = null;   // 動画用ログ (vlog.js) — null until it loads
 const D2R = Math.PI / 180;
 const $ = id => document.getElementById(id);
 // 版: shown on the start screen and written into the logs. Bump it with every update (dNNN).
-const GAME_VER = 'd419';
+const GAME_VER = 'd422';
 if ($('verTag')) $('verTag').textContent = GAME_VER;
 const cv = $('cv'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
@@ -53,15 +53,33 @@ const VENUES_GEO = {
     // 6.3 / 5.3 m centre to centre). d237 (まえ): 1号艇 8 m from the mark line to the hull's centre (was 15, provisional)
     // d410: 外の上限 46 → 41（スリットの壁は約51m、自分で外に構えても壁まで10m）。CPUの位置は同じ
     lanes: [8, 14.3, 20.6, 25.9, 31.2, 36.5], laneMax: 41, pitX: -262, spotRoom: 25 },
+  // d421 大村 (まえ 2026-12-02: 次の会場、今年のGPに間に合わせる。水面図はまえ提供 game/notes/venue_omura/omura_water_2026-12-02.png).
+  // 実名は出さない — 表示名は架空「長崎競艇場」（まえ 2026-12-02）。id 'omura' は中の名前（TA記録・リプレイの場ID）。
+  // 開発中は VENUE_DEV（ネット上の公開版・体験版では選べない）。マーク間300m、大時計はスタンド側の中央。
+  omura: { id: 'omura', name: '長崎競艇場', courseVersion: 3, taSuffix: '.omura',
+    stand: [[-150, 71], [0, 58], [150, 48]],   // スタンド側: 2M 71 m / 中央 58 m / 1M 48 m
+    back: [[-150, 70], [0, 84], [150, 103]],   // 対岸側:   2M 70 m / 中央 84 m / 1M 103 m（1M 側が広い）
+    behind1: 106, behind2: 104,                // 1M の後ろ 106 m / 2M の後ろ 104 m
+    slitK: (71 - 48) / 300,                    // the stand closes in on the mark line toward 1M (like なにわ, a bit more)
+    // the start: なにわ's spacing (1号艇 8 m off the mark line, 6.3 / 5.3 m centre to centre); the wall at the slit is 58 m → outer limit 48 (10 m clear)
+    lanes: [8, 14.3, 20.6, 25.9, 31.2, 36.5], laneMax: 48,
+    pitX: -198,                                // 本番ピット: stand side just short of 2M — 86–91 m to the 2M buoy (なにわ ~120 m)
+    spotRoom: 25 },
 };
-const VENUE_LIST = ['standard', 'suminoe'];
+// d421: venues still being built — only on the development copy (not on the public github.io sites, not in the trial)
+const VENUE_DEV = ['omura'];
+// d422 the look round the water (log header.venue.scenery, the game's 3D): なにわ = city, 大村 = seaside (real-map town), else suburban
+const venueScenery = id => id === 'suminoe' ? 'urban' : id === 'omura' ? 'seaside' : 'suburban';
+const venueDevOn = () => { try { return !/github\.io$/i.test(location.hostname) && typeof TRIAL === 'undefined'; } catch (e) { return false; } };
+const VENUE_LIST = ['standard', 'suminoe', ...VENUE_DEV];   // (VENUE_DEV ones are dropped where venueDevOn() is false: venueAllowed)
+const venueAllowed = id => !!VENUES_GEO[id] && (!VENUE_DEV.includes(id) || venueDevOn());
 let VENUE = VENUES_GEO.standard;
 // d384 (まえ: 本編は塗装を選べる、体験版はその時の本編に合わせて版ごとに固定。好きな画像を貼れて制御できなくなるのは避ける): only the
 // official paint sheets shipped in the build (hfgp3d/liveries/<id>, hfgp-livery-v1), chosen by id. '' = the venue's own. The trial sets
 // LIVERY.fix (one id per venue, no choice). The id goes into the replay log (header.replayDesign.boat) so the replay paints the same.
 const LIVERY = { key: 'honorGP.livery', pick: '', fix: null,
   list: { naniwa: 'なにわカラー', naniwa_cat: 'なにわカラー（キャラ模様）', practice: '練習場カラー' },
-  def: { suminoe: 'naniwa', standard: 'practice' } };
+  def: { suminoe: 'naniwa', standard: 'practice', omura: 'practice' } };
 try { LIVERY.pick = localStorage.getItem(LIVERY.key) || ''; } catch (e) {}
 function liveryId(venueId = VENUE.id) {
   const d = LIVERY.def[venueId] || 'practice';
@@ -113,7 +131,7 @@ const COURSE = { xMin: 0, xMax: 0, yMin: 0, yMax: 0, marks: [{ x: MK, y: 0, name
 const VENUE_OUTLINE = [];
 const venueHooks = [];   // other files: what to redo when the venue changes (TA records, ranking table…)
 function setVenue(id, keep = true) {
-  VENUE = VENUES_GEO[id] || VENUES_GEO.standard;
+  VENUE = venueAllowed(id) ? VENUES_GEO[id] : VENUES_GEO.standard;
   COURSE.xMin = -MK - VENUE.behind2; COURSE.xMax = MK + VENUE.behind1;
   COURSE.yMin = Math.min(backY(COURSE.xMin), backY(COURSE.xMax), -venueEdge(VENUE.back, 0)); COURSE.yMax = Math.max(standY(COURSE.xMin), standY(COURSE.xMax), standY(0));
   VENUE_OUTLINE.length = 0;
@@ -123,7 +141,11 @@ function setVenue(id, keep = true) {
   for (const f of venueHooks) try { f(); } catch (e) {}
   for (const sel of document.querySelectorAll('select.venue-sel')) sel.value = VENUE.id;
 }
-{ let v0 = 'standard'; try { v0 = localStorage.getItem('honorGP.venue') || 'standard'; } catch (e) {} setVenue(VENUES_GEO[v0] ? v0 : 'standard', false); }
+// d421: the course menus list the venues this copy may show (a dev venue gets its option added here, never on the public sites)
+for (const sel of (typeof document !== 'undefined' ? document.querySelectorAll('select.venue-sel') : [])) for (const id of VENUE_DEV) {
+  const o = [...sel.options].find(x => x.value === id);
+  if (!venueAllowed(id)) { if (o) o.remove(); } else if (!o) { const n = document.createElement('option'); n.value = id; n.textContent = VENUES_GEO[id].name + '（開発中）'; sel.appendChild(n); } }
+{ let v0 = 'standard'; try { v0 = localStorage.getItem('honorGP.venue') || 'standard'; } catch (e) {} setVenue(venueAllowed(v0) ? v0 : 'standard', false); }
 // 消波装置: a float boom running 30 m in from each turn mark along the course centreline,
 // so a boat can't cut inside a mark without hitting it
 const BOOM_LEN = 30;

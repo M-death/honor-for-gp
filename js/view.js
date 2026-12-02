@@ -768,6 +768,22 @@ function rideBob(b) {
    tSettle s and rides there rocking on the stern (wob); when it lets go it drops with the physics (b.wil). h = m the hull rides up. */
 const WIL_VIEW = { kick: 0.62, ride: 0.4, tKick: 0.16, tSettle: 0.45, wob: 0.05, wobHz: 2.6, h: 0.3 };
 const _wilAt = new WeakMap();
+// d420 チルトで舳先が浮く (まえ 2026-12-01: 見た目、浮かせよう。浮いてるのに伏せることができるから、チルト3.0は伸びる) — looks only.
+// The motor's trim angle holds the bow up once the hull is planing: ~2.5° at +3.0, none at 0, a touch down at −0.5.
+// Most on a straight at full lever, less off the lever and in a turn. The rider's crouch does not take it away
+// (the posture's own trim adds on top). deg = what it adds to the bow angle; smoothed per boat on the game clock.
+const TILT_VIEW = { degPer: 0.83, vLo: 11, vHi: 20, offLever: 0.35, inTurn: 0.6, yawFull: 0.5, rate: 3 };
+function tiltNoseDeg(b, thr) {
+  const tl = +(b && b.tilt) || 0;
+  if (!b || !tl || b.cap > 0 || b.fallen) { if (b) b.tiltNose = 0; return 0; }
+  const plane = clamp(((b.v || 0) - TILT_VIEW.vLo) / (TILT_VIEW.vHi - TILT_VIEW.vLo), 0, 1);
+  const lev = 1 - TILT_VIEW.offLever * (1 - clamp(thr == null ? 1 : thr, 0, 1));
+  const turn = 1 - TILT_VIEW.inTurn * clamp(Math.abs(b.yaw || 0) / TILT_VIEW.yawFull, 0, 1);
+  const T = tl * TILT_VIEW.degPer * plane * lev * turn;
+  const last = b.tiltNoseT, dt = last == null ? 1 : clamp(time - last, 0, 1); b.tiltNoseT = time;
+  b.tiltNose = (b.tiltNose == null ? T : b.tiltNose + (T - b.tiltNose) * (1 - Math.exp(-TILT_VIEW.rate * dt)));
+  return b.tiltNose;
+}
 function willieMotion(b) {
   const w = !b || b.cap > 0 ? 0 : b.wil || 0;
   const on = !!b && (b.wilT > 0 || (b.wilT === undefined && w > 0.5));   // (a replay has only b.wil: on while it is up)
@@ -869,7 +885,7 @@ function drawBoatAt(b, inp, sty, focused) {
   ctx.beginPath(); ctx.ellipse(0.12 + sx, 0.4 + inp.roll * 0.25 + sy, 2.55 * (1 - 0.08 * lf), 1.05 * (1 - 0.08 * lf), 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = `rgba(0,18,25,${0.25 + 0.1 * lf})`;
   ctx.beginPath(); ctx.ellipse(-0.15 + sx, 0.22 + sy, 2.15, 0.78, 0, 0, Math.PI * 2); ctx.fill();
-  const tr = b.cap > 0 ? 0 : Math.max(clamp(b.trim || 0, 0, 1.2), clamp(willieMotion(b).nose / 0.14 * 0.45, 0, 2.2));   // d272: ウィリーの跳ね上げは舳先の影がもっと離れる
+  const tr = b.cap > 0 ? 0 : Math.max(clamp((b.trim || 0) + Math.max(0, tiltNoseDeg(b, inp.thr)) / 8, 0, 1.2), clamp(willieMotion(b).nose / 0.14 * 0.45, 0, 2.2));   // d420: + チルトの浮き (8° = 1)   // d272: ウィリーの跳ね上げは舳先の影がもっと離れる
   if (tr > 0.05) {   // 舳先が上がる (d173): the bow's shadow falls away from the hull (down-screen), and the bow spray starts further aft
     const ty = tr * 1.1, tsx = ty * sa, tsy = ty * ca;
     ctx.fillStyle = `rgba(0,18,25,${0.18 * Math.min(1, tr * 2)})`;

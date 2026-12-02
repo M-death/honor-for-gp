@@ -726,7 +726,7 @@ function makeDriver(prof, trait = {}) {
     const mode = startModeOf(trait);
     mem.stMode = mode;
     const sc = prof.stCls || START_CLASS[prof.name] || START_CLASS.B1;
-    const cf = prof.wideOut && !trait.slow ? START_COURSE.outSpec : (START_COURSE.by[trait.course - 1] ?? 1.5) * (trait.slow ? 1 : START_COURSE.dash);
+    const cf = ((venueOf(VENUE.id).stHard || [])[trait.course - 1] ?? 1) * (prof.wideOut && !trait.slow ? START_COURSE.outSpec : (START_COURSE.by[trait.course - 1] ?? 1.5) * (trait.slow ? 1 : START_COURSE.dash));   // d422 場のスタートの難しさ, コース別 × (まえ: 大村はスタートがインほどやりやすい — 目標物が少なく風向きが変わる)
     mem.stTarget = START_MODE[mode] + START_TUNE.late + sc.shift + (trait.stShift || 0) + (prof.storm && stormDay() ? prof.storm.st : 0) + START_COURSE.margin * sc.sd * Math.max(0, cf - START_COURSE.by[0]);
     const ge = gauss() * sc.sd * cf * (trait.stSdMul || 1);
     mem.stErr = ge < 0 ? ge * (mode === 'shobu' ? START_TUNE.earlyShobu : START_TUNE.early) : ge;   // a safe start's early misses mostly get caught (放る)
@@ -2261,7 +2261,7 @@ function makeEntryFleet(playerNo, opts = {}) {
     r.entryViol = [];
   });
   // 前付け race: one CPU rider (an イン志向 one if there is) goes for a course further in
-  const mae = !opts.noMae && simRandom() < ENTRY.maeRate * namedDeter(rows);
+  const mae = !opts.noMae && simRandom() < ENTRY.maeRate * namedDeter(rows) * (venueOf(VENUE.id).maeK ?? 1);   // d422 場の前付けの多さ (大村: 少ない)
   if (mae) {
     const cand = rows.filter(r => !r.player && r.no >= 2);
     const inPref = cand.filter(r => r.pref === 'in');
@@ -2461,7 +2461,7 @@ function pitOutSteal(r, boats) {
     const i = boats.find(q => q.en.slot === en.slot - 1);
     if (i && (i.en.stage === 'pit' || (i.en.stage === 'out' && !i.en.straightDone)) && r.b.x - i.b.x >= ENTRY.pitSteal) {
       // a CPU rider decides there and then whether to claim the late boat's course; the player has to press コース主張
-      if (!r.player && en.claimLeft <= 0 && !en.oppSeen.has(i.no)) { en.oppSeen.add(i.no); if (simRandom() < ((ENTRY.opp.p[r.temper] ?? 0.4) + 0.3) * namedDeter()) { en.claimLeft = 1; en.wantIn = true; } }
+      if (!r.player && en.claimLeft <= 0 && !en.oppSeen.has(i.no)) { en.oppSeen.add(i.no); if (simRandom() < ((ENTRY.opp.p[r.temper] ?? 0.4) + 0.3) * namedDeter() * (venueOf(VENUE.id).maeK ?? 1)) { en.claimLeft = 1; en.wantIn = true; } }
       if (en.claimLeft > 0) en.stealFrom = i;
     }
   }
@@ -2539,7 +2539,7 @@ function entryStep(dt, playerInput) {
     if (laneProg(o) - laneProg(i) < ENTRY.opp.gap || i.b.v > o.b.v) continue;   // a real gap: the inside boat is behind and not closing
     o.en.oppSeen.add(i.no);
     if ((o.en.slot > 3 || i.en.slot === 1) && o.pref !== 'in') continue;   // the 1コース is only gone for by イン志向; dash-minded outside boats leave the slow courses alone   // the dash-minded outside boats don't fight for the slow courses
-    if (simRandom() < (ENTRY.opp.p[o.temper] ?? 0.4) * namedDeter()) { o.en.wantIn = true; o.en.opp = true; o.en.claimLeft = 1; }
+    if (simRandom() < (ENTRY.opp.p[o.temper] ?? 0.4) * namedDeter() * (venueOf(VENUE.id).maeK ?? 1)) { o.en.wantIn = true; o.en.opp = true; o.en.claimLeft = 1; }
   }
   for (let k = 1; k < inLanes.length; k++) {
     const o = inLanes[k], i = inLanes[k - 1];

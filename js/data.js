@@ -115,6 +115,21 @@ const VENUES = {
     temp: { off: 0, swing: 4, jitter: 3 }, start: { hour: 10 + 40 / 60, per: 0.5 },
     weightK: 1.3,                                                        // 淡水: 体重の差が出足に 1.3 倍効く
     rough: { x: -150, y: 0, r: 75, wave: 5, tail: 0.6, grip: 0.04, wakeLife: 1.9, wakeFade: 0.5, wakeHit: 1.35 } },   // 2M のまわり (r m で 0 まで): 波 cm + 追い風 1m ごとに tail cm, 旋回グリップ低下, 引き波の寿命×・減衰の指数×・強さ× (d253 まえ: 2Mはもっと難所 — 引き波が残りやすく効きも大きい)
+  /* d421 大村（表示名は長崎競艇場）: 海水（大村湾の奥の内海）。2M側は防風ネット・1M側は吹き抜けで北風を受けやすい、
+     強風時は1Mが向かい風になり1号艇が流れて差し。
+     d422 (まえ 2026-12-02, 特性・潮汐): イン1着 60〜65%。防風ネットで風が弱まる。目標物が少なく風向きがよく変わってスタートが難しい
+     (stHard: コース別のタイミングの読みにくさ ×、インほどやりやすい)。2Mのうねりでツケマイより差し。潮は穏やか、干満差は最大で約1m (amp 45)。
+     満潮: 2Mの防波堤の下が湾とつながっていて独特のうねり → まくりが決まりにくくインが強い、2コースの差しが有利 (swell zone 2M)。
+     干潮: 静かで時計の出る水面、地力とモーター (lowCalm)。下げ潮の1M差し場が広くなる件は未実装。 */
+  omura: { name: '長崎競艇場', water: '海水',
+    tide: { amp: 45, flow: 0.05, dir: [1, 0], bankK: 0.5, windK: 2, swell: { from: 0.4, cm: 3, zone: { x: -150, y: 0, r: 90 }, grip: 0.05 }, lowCalm: 0.4 },
+    wind: { strongP: 0.08, base: [0, 2.5], strong: [3.5, 6.5], stormP: 0.02, storm: [7, 10], gust: [0.8, 1.2], dirW: [1, 1, 2, 1], dirWS: { winter: [1, 3, 2, 1] }, keepP: 0.2 },
+    rain: { storm: 0.8, strong: 0.25, calm: 0.08 },
+    wave: { 追い風: 0.8, 向かい風: 1.6, 横風: 1.1, highTide: 0.5 },
+    stab: { wave: 5, wind: 6 }, short: { wave: 12, wind: 9 },
+    temp: { off: 1, swing: 4, jitter: 3 }, start: { hour: 10 + 40 / 60, per: 0.5 },
+    stHard: [1, 1.05, 1.1, 1.15, 1.2, 1.25],
+    maeK: 0.4 },                                                        // 前付け・隙を突くコース取りの起こりやすさ × (まえ: 大村は前付けが少ない → 枠なり、イン1着率の高さ)
 };
 const venueOf = key => VENUES[key] || VENUES.standard;
 

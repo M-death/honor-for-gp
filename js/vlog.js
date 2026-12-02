@@ -84,7 +84,7 @@ VR = (() => {
       pit: { x: ENTRY.pitX, y: ENTRY.pitY.slice(), exitHeading: 0 },    // 1号艇 innermost; bows toward 1M
       lights: { spacing: NIGHT.poleDx, offset: NIGHT.poleOut, poles: poles.map(([x, y]) => [r2(x), r2(y)]) },
       waterType: { 海水: 'salt', 淡水: 'fresh', 汽水: 'brackish' }[V.water] || null,
-      scenery: VENUE.id === 'suminoe' ? 'urban' : 'suburban',
+      scenery: venueScenery(VENUE.id),   // d421 大村 = seaside (replay 0.60)
       distMarks: DIST_MARKS.map(([m, c]) => [m, c]),                     // m before the start line, colour
       jikkyoStyle: typeof jkMode !== 'undefined' ? jkMode : null };     // the commentary setting used (std / hot / off) — a setting, not the venue's
   }
