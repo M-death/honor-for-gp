@@ -2133,16 +2133,17 @@ function fitMotor(r, course, again) {
     const e = waterEnv || {}; let h = Math.floor((r.motor.deashi * 7919 + r.motor.nobi * 104729 + (r.motor.mawari || 1) * 15485863) * 1000) ^ (r.no * 40503) ^ Math.floor(((e.temp || 0) * 31 + (e.wind || 0) * 977 + (e.wave || 0) * 131 + (e.tideLv || 0) * 7) * 10);
     h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; b.tiltVar = ((t ^ t >>> 14) >>> 0) / 4294967296; }
   b.stabilizer = !!(waterEnv && waterEnv.stabilizer);
-  if (r.player) { b.tilt = playerTilt; return; }
-  if (r.prof.tilt != null) { const pt = r.umiIn ? UMI1.tiltIn : r.prof.tilt; b.tilt = r.tilt = b.stabilizer ? Math.min(pt, STAB_TILT) : pt;   // d212 (まえ): 安定板の日に3.0は怒られる — tilt back to 0
+  const tm = venueTiltMax();   // d423 (まえ: 大村のチルトは −0.5〜1.5): the venue's tilt limit — no 3.0 (はね) there
+  if (r.player) { b.tilt = Math.min(playerTilt, tm); return; }
+  if (r.prof.tilt != null) { const pt = Math.min(r.umiIn ? UMI1.tiltIn : r.prof.tilt, tm); b.tilt = r.tilt = b.stabilizer ? Math.min(pt, STAB_TILT) : pt;   // d212 (まえ): 安定板の日に3.0は怒られる — tilt back to 0
     b.tiltTurn = r.prof.tiltTurn || 0; if (r.prof.tiltFit) b.tiltFit = clamp((b.nobi - r.prof.tiltFit[0]) / r.prof.tiltFit[1], r.prof.tiltFit[2], 1); return; }   // d203: a named rider rides her own tilt
   if (again && !r.tiltAuto) return;
-  if (r.hane) { b.tilt = b.stabilizer ? STAB_TILT : HANE.tilt; return; }   // the はね boat keeps its 3.0 whatever course it ends up in
+  if (r.hane) { b.tilt = b.stabilizer ? STAB_TILT : Math.min(HANE.tilt, tm); return; }   // the はね boat keeps its 3.0 whatever course it ends up in
   r.tiltAuto = true;
   // d192 (まえ): a 3.0 is a 6枠 rider's gamble — it stays out in 6コース and goes for one big まくり (win or lose big)
-  if (!again && !b.stabilizer && r.no === 6 && course === 6 && simRandom() < (sgMode ? HANE.sgP : HANE.p)) { r.hane = true; r.pref = 'out'; b.tilt = r.tilt = HANE.tilt; return; }
+  if (!again && !b.stabilizer && HANE.tilt <= tm && r.no === 6 && course === 6 && simRandom() < (sgMode ? HANE.sgP : HANE.p)) { r.hane = true; r.pref = 'out'; b.tilt = r.tilt = HANE.tilt; return; }
   const out = course >= 4 || (r.trait && r.trait.kado);
-  b.tilt = out ? pickW([[-0.5, 2], [0, 4], [0.5, 3], [1, 1], [2, 0.3]]) : pickW([[-0.5, 8], [0, 2], [0.5, 0.4]]);
+  b.tilt = Math.min(tm, out ? pickW([[-0.5, 2], [0, 4], [0.5, 3], [1, 1], [2, 0.3]]) : pickW([[-0.5, 8], [0, 2], [0.5, 0.4]]));
   r.tilt = b.tilt;
 }
 function setupFleet(rowsIn, runup = RUNUP) {
@@ -2252,12 +2253,14 @@ function makeEntryFleet(playerNo, opts = {}) {
   rows.forEach(r => {
     r.player = r.no === playerNo;
     if (r.player && !opts.rows) { r.body = { sex: 'm', height: SETSU.body.ref, weight: SETSU.minWt.m, rideWt: SETSU.minWt.m }; r.motor.weightK = 1; r.motor.weightGrip = 1; }   // a one-off race: the player rides a standard body
-    r.b = { x: ENTRY.pitX, y: ENTRY.pitY[r.no - 1], a: 0, v: 0, vl: 0, yaw: 0, porp: 0, cap: 0 };
+    const PB = VENUE.pit;   // d423: a venue with its own berths (大村: the inlet, bows toward 2M)
+    r.b = { x: PB ? PB.pts[r.no - 1][0] : ENTRY.pitX, y: PB ? PB.pts[r.no - 1][1] : ENTRY.pitY[r.no - 1], a: PB ? PB.a : 0, v: 0, vl: 0, yaw: 0, porp: 0, cap: 0 };
     fitMotor(r, r.no);
     r.inp = { thr: 0, steer: 0, roll: 0, pitch: 0 };
     r.en = { slot: r.no, stage: 'pit', react: r.player ? null : go + Math.max(0.03, (ENTRY.react[r.prof.name] ?? 0.18) + (simRandom() - 0.5) * 0.14),
              dash: false, rewind: false, faced: false, facedAt: 0, resistVs: new Map(), runLen: ENTRY.pitRun[0] + (r.no - 1) * ENTRY.pitRunOut + simRandom() * (ENTRY.pitRun[1] - ENTRY.pitRun[0]), oppSeen: new Set(), claimLeft: 0, straightDone: false, decided: false, dashBonus: 0, gapT: 0, slowT: 0 };
     raceFieldsInit(r);
+    r.en.dx0 = r.b.x - (PB ? PB.pts[0][0] : r.b.x);   // d423: how far ahead (x) this berth sits — not a lead out of the pits
     r.entryViol = [];
   });
   // 前付け race: one CPU rider (an イン志向 one if there is) goes for a course further in
@@ -2459,7 +2462,7 @@ function pitOutSteal(r, boats) {
   if (en.stage !== 'out' || r.b.x > SMALL_TURN_BUOY.x - 20 || (!r.player && r.pref === 'out')) { en.stealFrom = null; return vMin; }
   if (!en.stealFrom) {
     const i = boats.find(q => q.en.slot === en.slot - 1);
-    if (i && (i.en.stage === 'pit' || (i.en.stage === 'out' && !i.en.straightDone)) && r.b.x - i.b.x >= ENTRY.pitSteal) {
+    if (i && (i.en.stage === 'pit' || (i.en.stage === 'out' && !i.en.straightDone)) && (r.b.x - (en.dx0 || 0)) - (i.b.x - (i.en.dx0 || 0)) >= ENTRY.pitSteal) {
       // a CPU rider decides there and then whether to claim the late boat's course; the player has to press コース主張
       if (!r.player && en.claimLeft <= 0 && !en.oppSeen.has(i.no)) { en.oppSeen.add(i.no); if (simRandom() < ((ENTRY.opp.p[r.temper] ?? 0.4) + 0.3) * namedDeter() * (venueOf(VENUE.id).maeK ?? 1)) { en.claimLeft = 1; en.wantIn = true; } }
       if (en.claimLeft > 0) en.stealFrom = i;

@@ -278,7 +278,7 @@ function todNow() {
   if (todMode === 'night') return 'night';
   if (todMode === 'evening') return 'evening';
   const S = typeof setsu !== 'undefined' && setsu, st = fleet && fleet.setsu && fleet.setsu.race, tm = st && st.env && st.env.time;
-  if (!S || !tm) return 'day';
+  if (!S || !tm) return todMode === 'auto' && venueOf(VENUE.id).nighter ? 'night' : 'day';   // d423: 大村は通年ナイター
   const [hh, mm] = tm.split(':').map(Number), h = hh + (mm || 0) / 60;
   if (todMode === 'auto' && S.night) { const ss = SUNSET[S.season] || 18; return h >= ss + DUSK.after ? 'night' : h >= ss - DUSK.before ? 'evening' : 'day'; }   // (モーニング 8:30〜14:00 is all before the dusk → 昼)
   const from = EVENING.from[S.season]; return from && h >= from ? 'evening' : 'day';
@@ -548,7 +548,7 @@ function draw() {
   if (fleet) {
     for (const [d, col] of DIST_MARKS) {
       // d235: each wire runs square to the stand like the start line, d m before it
-      const yTop = standY(-d), X = y => slitXAt(y) - d, x = X(0);
+      const yTop = distTopY(-d), X = y => slitXAt(y) - d, x = X(0);
       ctx.strokeStyle = 'rgba(233,245,242,.22)'; ctx.lineWidth = 0.12; ctx.setLineDash([]);
       ctx.beginPath(); ctx.moveTo(X(3), 3); ctx.lineTo(X(yTop - 1), yTop - 1); ctx.stroke();
       ctx.fillStyle = col;
@@ -575,11 +575,20 @@ function draw() {
   // ピット and 小回り防止ブイ (shown in ピット離れ mode)
   if (entryMode || (fleet && fleet.pitMode)) {
     const px = ENTRY.pitX, py = ENTRY.pitY;
+    if (VENUE.pit) {   // d423 大村: berths in the inlet, bows toward 2M
+      const P = VENUE.pit.pts, a = VENUE.pit.a, ca = Math.cos(a), sa = Math.sin(a), qx = -sa * 2.25, qy = ca * 2.25;
+      ctx.strokeStyle = 'rgba(233,245,242,.5)'; ctx.lineWidth = 0.15;
+      for (let k = 0; k <= 6; k++) { const [bx, by] = P[Math.min(k, 5)], s = k === 6 ? 1 : -1; const x = bx + qx * s, y = by + qy * s;
+        ctx.beginPath(); ctx.moveTo(x - 3 * ca, y - 3 * sa); ctx.lineTo(x + 3.5 * ca, y + 3.5 * sa); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(233,245,242,.8)'; ctx.font = '700 1.6px "Zen Kaku Gothic New", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('ピット', P[5][0] - 4, P[5][1] + 8);
+    } else {
     ctx.fillStyle = 'rgba(160,140,110,.85)'; ctx.fillRect(COURSE.xMin, py[0] - 2.6, px - 2.8 - COURSE.xMin, py[5] - py[0] + 4.6);
     ctx.strokeStyle = 'rgba(233,245,242,.5)'; ctx.lineWidth = 0.15;
     for (let k = 0; k <= 6; k++) { const y = (k === 0 ? py[0] - 2.25 : k === 6 ? py[5] + 2.25 : (py[k - 1] + py[k]) / 2); ctx.beginPath(); ctx.moveTo(px - 3, y); ctx.lineTo(px + 3.5, y); ctx.stroke(); }
     ctx.fillStyle = 'rgba(233,245,242,.8)'; ctx.font = '700 1.6px "Zen Kaku Gothic New", sans-serif'; ctx.textAlign = 'center';
     ctx.save(); ctx.translate(COURSE.xMin + 4.5, (py[0] + py[5]) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('ピット', 0, 0.5); ctx.restore();
+    }
     // 小回り防止: no going inside the line from 2M to the buoy; 150m見通し線 through 2M
     ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 0.8;
     ctx.beginPath(); ctx.moveTo(-MK + 2, 0); ctx.lineTo(SMALL_TURN_BUOY.x - 1.2, 0); ctx.stroke();

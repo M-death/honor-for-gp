@@ -661,6 +661,20 @@ const VENUE_MEAS = {
     lap: { x: MK - 95, side: 1 },
     note: '展示＝バックの2マーク手前175mから25mまで150m（伸び）／まわり足＝1マーク手前95mから回って1マーク後75mまで／一周＝1マーク手前95mから次の周の同じ所まで（なにわ競艇場の区間。直線は測りません）',
     ticks: [['mawari', 'to', 'まわり足 終'], ['tenji', 'from', '展示 始'], ['tenji', 'to', '展示 終'], ['mawari', 'from', 'まわり足 始／一周']] },
+  // d423 大村 (まえ 2026-12-03 公式「オリジナル展示タイムの計測区間変更」: ナイター開催で 5 m ずつ計 10 m 伸びた後). Distances are not
+  // published (only the figure), so the line was fitted to the real times (boatbank 2026: 70 motors, 真ん中 まわり足 6.49 / 直線 7.47 /
+  // 一周 37.89 / 展示 6.95): one line 35 m before 1M — まわり足 = from it on the home side round 1M to it on the back side; 直線 = from
+  // there to 30 m past the centre line (CPU A1/B1: まわり足 6.34/6.73, 直線 ≈7.5). 一周 = the home-side line, lap to lap (CPU ≈35.6–36.5:
+  // the real 37.9 is the 展示航走's gentler turns).
+  omura: { gates: {
+      // 展示 (まえ 2026-12-03: 大村は自動計測、普通は2マークのスリット裏から2マークまでの150mだが、大村は1マーク寄りから — 徳山・福岡と同じ、
+      // 加速が出る): 150 m on the back straight from 75 m past 1M (as なにわ's real one; the exact start isn't published)
+      tenji: { from: { x: 30, side: -1 }, to: { x: -120, side: -1 } },   // まえ 2026-12-03: センター手前30mから150m（2マークの30m手前まで）
+      choku: { from: { x: 115, side: -1 }, to: { x: -30, side: -1 } },
+      mawari: { from: { x: 115, side: 1 }, to: { x: 115, side: -1 } } },
+    lap: { x: 115, side: 1 },
+    note: '展示＝バックのセンターライン手前30mから150m（2マークの30m手前まで、1マーク寄り）／まわり足＝1マーク手前35mの線から回ってバックの同じ線まで／直線＝そこからセンターラインを30m過ぎるまで／一周＝スタンド側の同じ線から次の周の同じ所まで（大村の区間。公式は距離を出していないので、実際のタイムに合わせた位置）',
+    ticks: [['choku', 'to', '直線 終'], ['tenji', 'from', '展示 始'], ['tenji', 'to', '展示 終'], ['mawari', 'to', 'まわり足 終／直線 始', -2.6], ['mawari', 'from', 'まわり足 始／一周']] },
 };
 const GATES = {}, LAP_GATE = { x: 0, side: -1 };
 let MEAS_NOTE = '';

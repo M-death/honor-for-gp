@@ -81,11 +81,12 @@ VR = (() => {
       water: VENUE_OUTLINE.map(([x, y]) => [r2(x), r2(y)]),
       standsSide: '+y', stands: null,                                   // the game has no stand building: the replay places it
       clock: { x: 0, y: r2(standY(0)), onBank: true },                  // スタンド側中央の岸 (まえの図); not drawn on the water in the game
-      pit: { x: ENTRY.pitX, y: ENTRY.pitY.slice(), exitHeading: 0 },    // 1号艇 innermost; bows toward 1M
+      pit: VENUE.pit ? { x: VENUE.pit.pts[0][0], y: VENUE.pit.pts.map(p => p[1]), berths: VENUE.pit.pts.map(p => p.slice()), exitHeading: VENUE.pit.a, lanes: ENTRY.pitY.slice() }   // d423 大村: berths in the inlet, bows toward 2M (heading rad, game coords: 0 = +x/1M, −π/2 = −y/far side)
+           : { x: ENTRY.pitX, y: ENTRY.pitY.slice(), exitHeading: 0 },    // 1号艇 innermost; bows toward 1M
       lights: { spacing: NIGHT.poleDx, offset: NIGHT.poleOut, poles: poles.map(([x, y]) => [r2(x), r2(y)]) },
       waterType: { 海水: 'salt', 淡水: 'fresh', 汽水: 'brackish' }[V.water] || null,
       scenery: venueScenery(VENUE.id),   // d421 大村 = seaside (replay 0.60)
-      distMarks: DIST_MARKS.map(([m, c]) => [m, c]),                     // m before the start line, colour
+      distMarks: DIST_MARKS.map(([m, c]) => [m, c]), distMarkTopY: DIST_MARKS.map(([m]) => r2(distTopY(-m))),   // d423: the stand-side end of each wire (大村: short of the pit berths)                     // m before the start line, colour
       jikkyoStyle: typeof jkMode !== 'undefined' ? jkMode : null };     // the commentary setting used (std / hot / off) — a setting, not the venue's
   }
   function begin(mode) {

@@ -380,7 +380,7 @@ function buildWorld() {
   ground.holes.push(new THREE.Path(out.map(([x, y]) => new THREE.Vector2(x, y))));
   if (sea) {
     g.add(new THREE.Mesh(flat(new THREE.ShapeGeometry(ground), -.15), new THREE.MeshLambertMaterial({ color: CITY3D.sea[tod] || CITY3D.sea.day, side: THREE.DoubleSide })));
-    const qs = new THREE.Shape(quayRing(out, 45).map(([x, y]) => new THREE.Vector2(x, y))); qs.holes.push(new THREE.Path(out.map(([x, y]) => new THREE.Vector2(x, y))));
+    const qs = new THREE.Shape(quayRing(out, VENUE.water ? 7 : 45).map(([x, y]) => new THREE.Vector2(x, y))); qs.holes.push(new THREE.Path(out.map(([x, y]) => new THREE.Vector2(x, y))));
     g.add(new THREE.Mesh(flat(new THREE.ShapeGeometry(qs), BANK), new THREE.MeshLambertMaterial({ color: T.ground, side: THREE.DoubleSide })));
   } else g.add(new THREE.Mesh(flat(new THREE.ShapeGeometry(ground), BANK), new THREE.MeshLambertMaterial({ color: T.ground, side: THREE.DoubleSide })));
   // the bank walls
@@ -439,7 +439,7 @@ function buildWorld() {
   // 空中線 (distance marks): a wire over the home straight with flags, square to the stand like the start line
   const dm = new THREE.Group(); dm.name = 'dist';
   for (const [d, col] of DIST_MARKS) {
-    const yTop = standY(-d) - 1, X = y => slitXAt(y) - d, H = 6, cm = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide });
+    const yTop = distTopY(-d) - 1, X = y => slitXAt(y) - d, H = 6, cm = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide });
     for (const y of [2.2, yTop]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, H, 6), cm); p.position.set(X(y), H / 2, y); dm.add(p); }
     const wire = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(X(2.2), H, 2.2), new THREE.Vector3(X(yTop), H, yTop)]);
     dm.add(new THREE.Line(wire, new THREE.LineBasicMaterial({ color: 0xdddddd })));

@@ -11,7 +11,7 @@ let VR = null;   // 動画用ログ (vlog.js) — null until it loads
 const D2R = Math.PI / 180;
 const $ = id => document.getElementById(id);
 // 版: shown on the start screen and written into the logs. Bump it with every update (dNNN).
-const GAME_VER = 'd422';
+const GAME_VER = 'd423';
 if ($('verTag')) $('verTag').textContent = GAME_VER;
 const cv = $('cv'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
@@ -64,10 +64,29 @@ const VENUES_GEO = {
     // the start: なにわ's spacing (1号艇 8 m off the mark line, 6.3 / 5.3 m centre to centre); the wall at the slit is 58 m → outer limit 48 (10 m clear)
     lanes: [8, 14.3, 20.6, 25.9, 31.2, 36.5], laneMax: 48,
     pitX: -198,                                // 本番ピット: stand side just short of 2M — 86–91 m to the 2M buoy (なにわ ~120 m)
-    spotRoom: 25 },
+    spotRoom: 25,
+    // d423 (まえ 2026-12-03: 上空の映像と実際の形がだいぶ違う — 公式図・航空写真): the real water is not a box. 1M の奥の角は斜めに
+    // 切れ、2M 側の端は斜めの防波堤、スタンドの 2M 寄りの下にピットの入り江。Outline from the replay (OSM fitted to the official
+    // figures, 2026-12-03), nudged so the official distances hold: stand 48/58/71, back 103/84/70, behind 1M 106 / 2M 104 at y 0.
+    // The walls are this polygon (physics wallsFor, wallGap); stand/back stay the profiles the racing reads.
+    water: [[-123, 73.3], [0, 58], [150, 48], [260, 40.7], [251, -58], [204, -107], [150, -103], [0, -84], [-150, -70], [-193, -70],
+            [-252, -10], [-262, 48], [-237, 107], [-201, 114], [-186, 134], [-136, 135], [-141, 96], [-123, 91]],
+    // 本番ピット in the mouth of the inlet (公式図: the berths face 2M, 86–94 m to it): six berths side by side 4.5 m apart in a row
+    // square to the bows (so all six leave on parallel lines), 1号艇 innermost (north-west end), bows toward 2M (a −0.9 ≈ 52° off 1M).
+    // They swing onto the usual pit lanes (pitY) and run on as before (straight from pitX).
+    pit: { pts: [[-200.0, 74.0], [-196.5, 76.8], [-193.0, 79.6], [-189.4, 82.4], [-185.9, 85.2], [-182.4, 88.0]], a: -0.9 } },
 };
 // d421: venues still being built — only on the development copy (not on the public github.io sites, not in the trial)
 const VENUE_DEV = ['omura'];
+// d423 (まえ: 大村のチルト角度 −0.5・0・0.5・1・1.5): the highest tilt the venue allows (data.js VENUES[].tiltMax; none = 3.0)
+const venueTiltMax = (id = VENUE.id) => (typeof venueOf === 'function' && venueOf(id).tiltMax) || 3;
+// the tilt menus show only the venue's tilts (a higher pick drops to the limit)
+function syncTiltMenus() {
+  const tm = venueTiltMax();
+  for (const id of ['rsTilt', 'tiltSel', 'sTilt']) { const s = document.getElementById(id); if (!s) continue;
+    for (const o of s.options) { const off = +o.value > tm; o.hidden = off; o.disabled = off; }
+    if (+s.value > tm) { s.value = String(tm); s.dispatchEvent(new Event('change')); } }
+}
 // d422 the look round the water (log header.venue.scenery, the game's 3D): なにわ = city, 大村 = seaside (real-map town), else suburban
 const venueScenery = id => id === 'suminoe' ? 'urban' : id === 'omura' ? 'seaside' : 'suburban';
 // d422 (まえ: アーティファクトではリプレイログを保存できない → 本体だけ最新に、体験版はまだ出さない): the main game shows the dev venues everywhere
@@ -92,7 +111,30 @@ function liveryId(venueId = VENUE.id) {
 const venueEdge = (pts, x) => { const i = x <= pts[1][0] ? 0 : 1, [x0, y0] = pts[i], [x1, y1] = pts[i + 1]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); };
 const standY = x => venueEdge(VENUE.stand, x);          // the stand-side wall (+y)
 const backY = x => -venueEdge(VENUE.back, x);           // the far wall (−y)
-const wallGap = (x, y) => y >= 0 ? standY(x) - y : y - backY(x);   // m of water left between (x, y) and the wall on its side
+// d423: a venue with a `water` polygon (大村): m of water to the nearest bank of the polygon (negative = outside)
+function polyGap(P, x, y) {
+  let d = 1e9, inside = false;
+  for (let i = 0, n = P.length, j = n - 1; i < n; j = i++) {
+    const [x0, y0] = P[j], [x1, y1] = P[i], dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L)), ex = x0 + dx * t - x, ey = y0 + dy * t - y;
+    d = Math.min(d, ex * ex + ey * ey);
+    if ((y0 > y) !== (y1 > y) && x < x0 + (y - y0) * dx / (y1 - y0)) inside = !inside;
+  }
+  return inside ? Math.sqrt(d) : -Math.sqrt(d);
+}
+// the nearest point on the polygon's edge and the outward normal there (for pushing a boat back off the bank)
+function polyNearest(P, x, y) {
+  let best = null;
+  for (let i = 0, n = P.length, j = n - 1; i < n; j = i++) {
+    const [x0, y0] = P[j], [x1, y1] = P[i], dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L)), px = x0 + dx * t, py = y0 + dy * t, d = (px - x) ** 2 + (py - y) ** 2;
+    if (!best || d < best.d) best = { d, px, py, ex: dx, ey: dy };
+  }
+  return best;
+}
+const wallGap = (x, y) => VENUE.water ? polyGap(VENUE.water, x, y) : y >= 0 ? standY(x) - y : y - backY(x);   // m of water left between (x, y) and the wall on its side
+// d423 大村: where a distance-mark wire ends on the stand side — past the end of the stand bank (the pit inlet) it stops short of the berths
+const distTopY = x => VENUE.pit ? Math.min(standY(x), VENUE.pit.pts[0][1] - 5) : standY(x);
 const slitXAt = y => VENUE.slitK * Math.max(0, y);      // where the start line is at this y
 const toSlit = p => slitXAt(p.y) - p.x;                 // m still to run to the start line (along x)
 // a course is a line square to the start line (parallel to the stand), given by its distance from the mark line at the slit
@@ -138,10 +180,14 @@ function setVenue(id, keep = true) {
   COURSE.xMin = -MK - VENUE.behind2; COURSE.xMax = MK + VENUE.behind1;
   COURSE.yMin = Math.min(backY(COURSE.xMin), backY(COURSE.xMax), -venueEdge(VENUE.back, 0)); COURSE.yMax = Math.max(standY(COURSE.xMin), standY(COURSE.xMax), standY(0));
   VENUE_OUTLINE.length = 0;
-  VENUE_OUTLINE.push([COURSE.xMin, standY(COURSE.xMin)], ...VENUE.stand.map(([x, y]) => [x, y]), [COURSE.xMax, standY(COURSE.xMax)], [COURSE.xMax, backY(COURSE.xMax)], ...VENUE.back.slice().reverse().map(([x, y]) => [x, -y]), [COURSE.xMin, backY(COURSE.xMin)]);
+  if (VENUE.water) {   // d423: the polygon is the water (its box for textures and the 2D view)
+    const W = VENUE.water; VENUE_OUTLINE.push(...W.map(([x, y]) => [x, y]));
+    COURSE.xMin = Math.min(...W.map(p => p[0])); COURSE.xMax = Math.max(...W.map(p => p[0])); COURSE.yMin = Math.min(...W.map(p => p[1])); COURSE.yMax = Math.max(...W.map(p => p[1]));
+  } else VENUE_OUTLINE.push([COURSE.xMin, standY(COURSE.xMin)], ...VENUE.stand.map(([x, y]) => [x, y]), [COURSE.xMax, standY(COURSE.xMax)], [COURSE.xMax, backY(COURSE.xMax)], ...VENUE.back.slice().reverse().map(([x, y]) => [x, -y]), [COURSE.xMin, backY(COURSE.xMin)]);
   START_GATE.k = VENUE.slitK; LANE.ys = VENUE.lanes.slice();
   if (keep) try { localStorage.setItem('honorGP.venue', VENUE.id); } catch (e) {}
   for (const f of venueHooks) try { f(); } catch (e) {}
+  try { syncTiltMenus(); } catch (e) {}
   for (const sel of document.querySelectorAll('select.venue-sel')) sel.value = VENUE.id;
 }
 // d421: the course menus list the venues this copy may show (a dev venue gets its option added here, never on the public sites)

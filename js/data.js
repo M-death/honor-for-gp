@@ -123,11 +123,13 @@ const VENUES = {
      干潮: 静かで時計の出る水面、地力とモーター (lowCalm)。下げ潮の1M差し場が広くなる件は未実装。 */
   omura: { name: '？？？競艇場', realName: '長崎競艇場', water: '海水',
     tide: { amp: 45, flow: 0.05, dir: [1, 0], bankK: 0.5, windK: 2, swell: { from: 0.4, cm: 3, zone: { x: -150, y: 0, r: 90 }, grip: 0.05 }, lowCalm: 0.4 },
-    wind: { strongP: 0.08, base: [0, 2.5], strong: [3.5, 6.5], stormP: 0.02, storm: [7, 10], gust: [0.8, 1.2], dirW: [1, 1, 2, 1], dirWS: { winter: [1, 3, 2, 1] }, keepP: 0.2 },
+    // d423 (まえ 2026-12-03 季節別基本風向き): 春 追 / 夏 追〜向 / 秋 向 / 冬 向〜追 — weights [追い, 向かい, 横(外), 横(内)]
+    wind: { strongP: 0.08, base: [0, 2.5], strong: [3.5, 6.5], stormP: 0.02, storm: [7, 10], gust: [0.8, 1.2], dirW: [2, 2, 1, 1], dirWS: { spring: [4, 1, 1, 1], summer: [3, 2, 1, 1], autumn: [1, 4, 1, 1], winter: [2, 3, 1, 1] }, keepP: 0.2 },
     rain: { storm: 0.8, strong: 0.25, calm: 0.08 },
     wave: { 追い風: 0.8, 向かい風: 1.6, 横風: 1.1, highTide: 0.5 },
     stab: { wave: 5, wind: 6 }, short: { wave: 12, wind: 9 },
-    temp: { off: 1, swing: 4, jitter: 3 }, start: { hour: 10 + 40 / 60, per: 0.5 },
+    // d423 (まえ: 大村基本データ — 通年ナイター、チルト −0.5〜1.5、待機行動 1分40秒): 時間帯「自動」は大村ではナイター、1R 15:10
+    temp: { off: 1, swing: 4, jitter: 3 }, start: { hour: 15 + 10 / 60, per: 0.5 }, nighter: true, tiltMax: 1.5,
     stHard: [1, 1.05, 1.1, 1.15, 1.2, 1.25],
     maeK: 0.4 },                                                        // 前付け・隙を突くコース取りの起こりやすさ × (まえ: 大村は前付けが少ない → 枠なり、イン1着率の高さ)
 };
