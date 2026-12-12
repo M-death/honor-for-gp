@@ -319,19 +319,21 @@ const LEAD_SAFE = { on: true, clear: 15, gap: 1.5, read: true };   // d424 kinen
 // boat's inside, that boat has to open its turn and swing out round him (rivalNeed m off the buoy, rudder eased by rivalOpen)
 // on = the 差し試作 (off: CPU tuning gave no gain, waiting for まえ's own 差し logs). noNagare/holdIn work on their own — まえ 2026-12-11:
 // 「1枠で確実に勝つのが速水の勝ち筋」: from the 1枠 he keeps the 1コース (no 前付け, ピット離れ or 150m線 takes it) and never 流れる at 1M
-const HAYAMI = { on: false, style: 'force', rivalOpen: 0.35, rivalNeed: 4, sashiR: 2, arc: false, early: true,
-  need: 1.0, lead: 3, startedA: 0.35, thr: 0.8, pastX: 5, kcut: false,
-  lever: 0.85, G: 3.0, gMin: 0.45, press: 0.35, grip: 1, noNagare: true, holdIn: true };   // press: the 記念1コース with 速水 alongside outside it 流れる that much more often (外を回らせる)   // his 差し on the A1★ line: lever only to `lever` (回り足), and he sits on the stern of the boat he goes under (G m, lever never below gMin) — 舳先を入れる   // the 記念 cut made as a 差し: off the buoy by `need`, in once every boat inside has begun its turn `lead` m ahead (lever `thr` while it waits)
+const HAYAMI = { on: true, style: 'force', rivalOpen: 0.35, rivalNeed: 4, sashiR: 0, arc: false, early: true,
+  need: 1.0, lead: 1, startedA: 0.35, thr: 0.95, pastX: 5, kcut: false, offT: 0.8, G2: 4, gk: 0.12, gMin2: 0.55, pathOut: true, pivot: true, lyMin: 8, lyMax: 20, dropX: 15, regripA: 100, relA: 120, outT: 2.5, cutT: 0.3, cutLever: 0.02, pvLever: 0.3, pvPitch: -0.3, outRoll: -0.46, outPitch: 0.93, direct: true, wideKinen: true, leadIn: false, aheadDx: 4, decideX: 20, sideY: 10, dxMin: -6, dxMax: 12, gapMin: 7, inA: 0.2,
+  liftThr: 0.95, lever: 0.1, dropAt: 8, regrip: 0.3, G: 2.0, gMin: 0.75,   // d440 (まえ's 差し logs 2026-12-12): sits on the leader's inside, bow on its stern (G m), lever near 0 only at the mark (dropAt m out, back on at regrip of the turn), min ~30 km/h
+  press: 0.35, grip: 1, noNagare: true, holdIn: true };   // press: the 記念1コース with 速水 alongside outside it 流れる that much more often (外を回らせる)   // his 差し on the A1★ line: lever only to `lever` (回り足), and he sits on the stern of the boat he goes under (G m, lever never below gMin) — 舳先を入れる   // the 記念 cut made as a 差し: off the buoy by `need`, in once every boat inside has begun its turn `lead` m ahead (lever `thr` while it waits)
 // d438: 速水's 差し on the 記念 line — may he cut in now (every boat inside is turning in front of him, or behind him)?
 function hayamiGate(b, m, lx, S) {
-  let go = true, close = false;
+  let go = true, close = false, thr = 1;
   for (const { q, dx } of S.inner) {
     if (dx < -2) continue;   // behind me: no obstacle
+    thr = Math.min(thr, clamp(1 - (HAYAMI.G2 - dx) * HAYAMI.gk, HAYAMI.gMin2, 1));   // let it get its nose in front: my bow on its stern by the mark
     const qa = wrapRad(q.a + (m ? Math.PI : 0));
-    if (!(qa < -HAYAMI.startedA && dx > HAYAMI.lead)) go = false;
+    if (!(qa < -HAYAMI.startedA && dx > HAYAMI.lead)) go = false;   // (it turns first; I go in on its stern)
     if (dx < HAYAMI.lead + 4) close = true;
   }
-  return { go, close };
+  return { go, close, thr };
 }
 // d439 (まえ 2026-12-12: 深インになっても1コースを守るようにしよう): in GP mode a CPU 1号艇 holding the 1コース never loses it to a CPU —
 // not to a 前付け, a ピット離れ or the 150m line (the boats outside square up outside it, however deep it ends up). 速水 too (d438)
@@ -361,7 +363,7 @@ function kinenGap(c, ob) {
 // a flat-out, full-lean turn at rudder sv from now: the closest it comes to the mark (−1 = it would cut inside or stall).
 // With the rider's current inputs `o` it also plays out how fast the hands and body get there (the ramp-in and the
 // driver's react filters), so a rudder chosen once is the rudder that clears — no correcting later
-function kinenPredict(b, m, sv, o, prof, body, wall) {
+function kinenPredict(b, m, sv, o, prof, body, wall, thrOff) {   // thrOff (d440 速水): lever at HAYAMI.lever for that many s, then back on
   const sg = m ? -1 : 1, c = Object.assign({}, b), was = lab.predicting, mk = KINEN_MARKS()[m], bm = KINEN_BOOMS()[m];
   const inp = o ? { thr: 1, steer: o.steer, roll: o.roll, pitch: o.pitch } : { thr: 1, steer: -sv, roll: body ? body.roll : -1, pitch: body ? body.pitch : KINEN.pT };
   const dt = 1 / 60, kS = 1 - Math.exp(-(prof ? prof.react : 10) * 1.6 * dt), kB = 1 - Math.exp(-(prof ? prof.react : 10) * dt);
@@ -373,6 +375,7 @@ function kinenPredict(b, m, sv, o, prof, body, wall) {
       inp.steer += (-st - inp.steer) * kS; inp.roll += (-1 - inp.roll) * kB;
       inp.pitch += (clamp(KINEN.pT - KINEN.kl * Math.max(0, (c.load || 0) - KINEN.Lmax), -1, 1) - inp.pitch) * kB;   // sits up as the load passes Lmax, as in the turn
     }
+    if (thrOff) inp.thr = i * dt < thrOff ? HAYAMI.lever : 1;
     boatPhysics(c, inp, dt);
     g = Math.min(g, kinenGap(c, mk), kinenGap(c, bm) + 0.5);
     if (wall && (c.x > COURSE.xMax - wall || c.x < COURSE.xMin + wall || wallGap(c.x, c.y) < wall)) break;   // d205: (a sweep) runs out of water before it is round
@@ -497,20 +500,44 @@ function kinenDrive(b, env, mem, dt, o, prof) {
       return { thr: 1, steer: 0, roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 };
     }
     let S = kinenScan(b, env, m, lx, ly, Ly0);
+    // d440 まえ's 5コース runs (logs 20/21, both won): out of the 4〜6コース with the start won — every boat inside a length or more behind —
+    // he comes in to the inside line and takes the full-speed turn grazing the mark (the leader's turn, no safety margin), swinging out
+    let hyLead = false;
+    if (HAYAMI.on && HAYAMI.leadIn && prof && prof.hayami && !m && !mem.firstDone && lx < MK + 5) {
+      const ins = env.others.filter(q => q !== b && !(q.cap > 0) && sg * q.y < ly - 1);
+      if (ins.length >= 3 && ins.every(q => sg * q.x - lx < -HAYAMI.aheadDx)) { hyLead = true; S = { ...S, inner: [], innerY: -Infinity }; kn.hyWhy = kn.hyWhy || 'lead'; }
+    }
     let Ly = S.inner.length ? Math.max(Ly0, S.innerY + KINEN.over) : Ly0;
     if (Ly > Ly0) S = kinenScan(b, env, m, lx, ly, Ly);
     // d438 速水: a boat inside → the 差し (never the full-speed まくり): hold his lane, wait for them to turn in front, then the 記念 cut inside them
-    if (HAYAMI.on && !HAYAMI.kcut && prof && prof.hayami && S.inner.length) { kn.ph = 'skip'; kn.why = 'hayami'; return null; }
+    // d440 速水's 差し, from まえ's own runs (6 logs, 2026-12-12 — every 1周1M the same): flat out on his line, lever off and full lock
+    // HAYAMI.dropX m short of the mark, lever back on as the bow comes round past regripA°, rudder straight at relA° and out on the
+    // diagonal inside the boats that swung wide (min ~20–30 km/h, ahead of them 3 s later)
+    // まえ's 3・4コース runs (logs 08–16): with two or more boats inside he never comes off the lever — the 記念 full-speed turn round the outside
+    const hyWide = HAYAMI.on && HAYAMI.wideKinen && prof && prof.hayami && S.inner.filter(e => e.dx >= -12).length === 2;   // 3コース only for now: the same from the 4コース tested worse (36R 4.03 → 4.39)
+    if (hyWide) kn.hyWhy = kn.hyWhy || 'wide';
+    else if (HAYAMI.on && HAYAMI.pivot && prof && prof.hayami && S.inner.length) {
+      if (lx < MK - HAYAMI.dropX - HAYAMI.decideX && ly > HAYAMI.lyMin) {   // still on the run in: close in to just outside the boat inside (まえ's line), decide nearer the mark
+        const tgt = clamp(S.innerY + HAYAMI.sideY, HAYAMI.lyMin + 2, HAYAMI.lyMax - 2), laD = -clamp(Math.atan2(ly - tgt, MK - lx), -HAYAMI.inA, HAYAMI.inA);
+        const want = KINEN.ka * (laD - la); return { thr: 1, steer: clamp(want * 0.5, -KINEN.sMax, KINEN.sMax), roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 };
+      }
+      // まえ's runs: the boat inside about level with me (−5…+10 m) and 9–12 m inside — it swings wide flat out, I pivot tighter beyond the mark
+      const okIn = S.inner.every(({ q, dx }) => dx < -12 || dx >= HAYAMI.dxMin && dx <= HAYAMI.dxMax && ly - sg * q.y >= HAYAMI.gapMin);
+      if (ly < HAYAMI.lyMin || ly > HAYAMI.lyMax || !okIn || kinenInPath(b, env) != null) { kn.hyWhy = (ly < HAYAMI.lyMin ? 'lyLo' : ly > HAYAMI.lyMax ? 'lyHi' : !okIn ? 'in' : 'path') + ':' + ly.toFixed(0) + '@' + lx.toFixed(0); kn.ph = 'skip'; kn.why = 'hayami'; return null; }   // only from where まえ's runs were made (just outside the boat inside), and with a clear path
+      if (lx >= MK - HAYAMI.dropX && ly > 2) { kn.ph = 'piv'; kn.pv = 'A'; kn.tt = time; kn.why = 'hayami'; return { thr: HAYAMI.cutLever, steer: -1, roll: -1, pitch: HAYAMI.pvPitch }; }
+      else { const want = -KINEN.ka * la; return { thr: 1, steer: clamp(want * 0.5, -KINEN.sMax, KINEN.sMax), roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 }; }
+    }
+    else if (HAYAMI.on && !HAYAMI.kcut && prof && prof.hayami && S.inner.length) { kn.ph = 'skip'; kn.why = 'hayami'; return null; }
     const hy = HAYAMI.on && HAYAMI.kcut && prof && prof.hayami && S.inner.length ? hayamiGate(b, m, lx, S) : null;
     if (hy) {
       if (lx > MK - HAYAMI.pastX) { kn.ph = 'skip'; kn.why = 'hayami'; return null; }
       kn.need = HAYAMI.need;
-      const want = -KINEN.ka * la, run = { thr: hy.close && !hy.go ? HAYAMI.thr : 1, steer: clamp(want * 0.5, -KINEN.sMax, KINEN.sMax), roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 };
+      const want = -KINEN.ka * la, run = { thr: hy.go ? 1 : hy.thr, steer: clamp(want * 0.5, -KINEN.sMax, KINEN.sMax), roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 };
       if (lx < MK - KINEN.from || time < kn.next) return run;
       kn.next = time + 1 / KINEN.hz;
-      if (!hy.go || kinenPredict(b, m, 1, o, prof) < kn.need) return run;
+      if (!hy.go || kinenPredict(b, m, 1, o, prof, null, null, HAYAMI.offT) < kn.need) return run;
       kn.sv = 1; kn.ph = 'turn'; kn.tt = time; kn.next = 0; kn.mk = true; kn.sweep = false; kn.safe = false; kn.hy = true;
-      return { thr: 1, steer: -KINEN.s0, roll: -1, pitch: KINEN.pT };
+      return { thr: HAYAMI.lever, steer: -KINEN.s0, roll: -1, pitch: KINEN.pT };
     }
     kn.hy = false;
     if (S.block || !(prof && prof.wideOut) && !kinenMakuriOk(b, S)) { kn.ph = 'skip'; kn.why = S.block ? 'block' : 'pay'; return null; }   // d203 羽美: round the outside of them flat out, paying or not
@@ -520,7 +547,7 @@ function kinenDrive(b, env, mem, dt, o, prof) {
     const swL = sw && sw.lead && !S.inner.length && sweepLeading(b, sw.lead) ? sw.lead : null;
     // d424 (まえ 2026-12-03: 先頭で余裕があるときは全速だがターンマークから余裕のある回り方を): the leader clear of the next boat by
     // LEAD_SAFE.clear m, not in a 勝負どころ, keeps LEAD_SAFE.gap m more off the buoy — still flat out, one cut (羽美's sweep has its own lead line)
-    const safe = !sw && LEAD_SAFE.on && !env.battle && sweepLeading(b, LEAD_SAFE);
+    const safe = !sw && !hyLead && LEAD_SAFE.on && !env.battle && sweepLeading(b, LEAD_SAFE);
     const g0 = (swL ? swL.gap : sw ? sw.gap : prof && prof.kinenGap || KINEN.gap) + (safe ? LEAD_SAFE.gap : 0);   // d203: a rider who swings it wider than the 記念 line (羽美)
     kn.need = S.inner.length ? Math.max(g0, (sw ? sw.mkR : KINEN.mkR) + Math.max(0, S.innerY - KINEN.mkY) * (sw ? sw.mkK : KINEN.mkK)) : g0;
     // d425 (まえ 2026-12-04: 記念の1着率が上がりすぎ、イン有利を戻す): the 記念 1コース at the first 1M sometimes 流れる — swings off the buoy
@@ -558,8 +585,16 @@ function kinenDrive(b, env, mem, dt, o, prof) {
     if (ly < 0 && la < -Math.PI * 0.75) { kn.ph = 'str'; kn.m = m ^ 1; }
     return null;
   }
+  if (kn.ph === 'piv') {   // d440 速水
+    if (kn.pv === 'A' && la <= -HAYAMI.regripA * D2R) kn.pv = 'B';
+    if (kn.pv === 'B' && la <= -HAYAMI.relA * D2R) { kn.pv = 'C'; kn.t0 = time; }
+    if (kn.pv === 'C' && time - kn.t0 > HAYAMI.outT) { kn.ph = 'str'; kn.m = m ^ 1; return null; }
+    if (kn.pv === 'C') return { thr: 1, steer: 0, roll: HAYAMI.outRoll, pitch: HAYAMI.outPitch };
+    return { thr: kn.pv === 'A' ? (time - kn.tt < HAYAMI.cutT ? HAYAMI.cutLever : HAYAMI.pvLever) : 1, steer: -1, roll: -1, pitch: kn.pv === 'A' ? HAYAMI.pvPitch : 0.5 };
+  }
   if (kn.ph === 'turn') {
-    const ps = kinenInPath(b, env);
+    let ps = kinenInPath(b, env);
+    if (ps != null && kn.hy && ps > 0 && HAYAMI.pathOut) ps = null;   // d440 速水's tight cut: a boat swinging out across the front of it, outside, is not in his way
     if (ps != null) {   // d211 羽美 (まえ: 引き波を避けて外を回る作戦を徹底): one coming out of the turn inside her, in her path — she opens the arc and goes round the outside of it, flat out, instead of tucking in behind into its wake
       const pe = kn.sweep && prof.sweep.pathEase;
       if (pe && ps < pe.sIn && (kn.pe = (kn.pe || 0) + dt) < pe.T) { kn.sv = Math.max(pe.sv, kn.sv - pe.dv * dt); kn.next = time + pe.hold; kn.why = 'ease'; }
@@ -581,7 +616,7 @@ function kinenDrive(b, env, mem, dt, o, prof) {
     if (kn.sweep && la <= -Math.PI / 2) sv = Math.max(sv, prof.sweep.svEnd);   // round the back of it: the rudder comes in to close the turn
     if (la <= -Math.PI + KINEN.rel * D2R && la < 0) { kn.ph = 'exit'; kn.t0 = time; }
     else if (kn.sweep) { const bd = sweepBody(prof.sweep, sv); return { thr: 1, steer: -sv, roll: bd.roll, pitch: clamp(bd.pitch - KINEN.kl * Math.max(0, (b.load || 0) - KINEN.Lmax), -1, 1) }; }
-    else return { thr: 1, steer: -sv, roll: -1, pitch: clamp(KINEN.pT - KINEN.kl * Math.max(0, (b.load || 0) - KINEN.Lmax), -1, 1) };
+    else return { thr: kn.hy && time - kn.tt < HAYAMI.offT ? HAYAMI.lever : 1, steer: -sv, roll: -1, pitch: clamp(KINEN.pT - KINEN.kl * Math.max(0, (b.load || 0) - KINEN.Lmax), -1, 1) };
   }
   // exit: rudder off over exS of exT, lean eased out, down into a crouch
   const k = clamp((time - kn.t0) / KINEN.exT, 0, 1);
@@ -1242,11 +1277,11 @@ function makeDriver(prof, trait = {}) {
         if (yq && !mem.sashiYield && b.x > MK - 60 && b.x < MK) mem.sashiYield = true;
         const yk = mem.sashiYield && !mem.firstDone;
         if (yk) late += SASHI_YIELD.late;
+        const hyS = HAYAMI.on && prof.hayami;   // d438 速水 / d440 from まえ's logs: lever off only right at the mark, back on early
         const tiA = turnInfo(R, loopS(R, b.x, b.y, gap), gap);
-        if (!tiA.inTurn && tiA.toTurn < k.dropAt + (yk ? SASHI_YIELD.dropAdd : 0)) mem.sashiDrop = true;
-        if (tiA.inTurn && (Math.PI * R - tiA.left) > Math.PI * R * k.regrip) mem.sashiDrop = false;
-        const hyS = HAYAMI.on && prof.hayami;   // d438 速水
-        mem.sashiLever = (hyS ? HAYAMI.lever : k.lever) - (yk ? SASHI_YIELD.leverCut : 0);
+        if (!tiA.inTurn && tiA.toTurn < (hyS ? HAYAMI.dropAt : k.dropAt + (yk ? SASHI_YIELD.dropAdd : 0))) mem.sashiDrop = true;
+        if (tiA.inTurn && (Math.PI * R - tiA.left) > Math.PI * R * (hyS ? HAYAMI.regrip : k.regrip)) mem.sashiDrop = false;
+        mem.sashiLever = (hyS ? HAYAMI.lever : k.lever) - (yk && !hyS ? SASHI_YIELD.leverCut : 0);
         tThr = mem.sashiDrop ? (hyS ? HAYAMI.lever : k.lever) : 1;
         // d397 間を取る: the 差し needs the boat it goes under a clear length ahead BEFORE the mark — made on the run-in with the lever
         mem.sgThr = 1;
@@ -1364,7 +1399,7 @@ function makeDriver(prof, trait = {}) {
           }
           const started = q => wrapRad((tSide > 0 ? q : mirrorBoat(q)).a) <= -TURN_ORDER.startedA;   // it has begun turning in
           const sashiBehind = q => {   // lift until it has gone in, then turn tight inside its swing-out
-            if (!started(q)) tThr = Math.min(tThr, HP.liftThr);
+            if (!started(q)) tThr = Math.min(tThr, HAYAMI.on && prof.hayami ? HAYAMI.liftThr : HP.liftThr);   // d440 速水: no lifting off on the run-in — he goes in on its stern
             else { R = Math.max(8.5, prof.line - 2); gap = Math.max(3, Math.min(gap, prof.gap ?? 5)); R = Math.max(R, gap); tThr = 1; }
             mem.sashiDrop = false;
           };
@@ -1373,7 +1408,7 @@ function makeDriver(prof, trait = {}) {
             if (!mem.hz || mem.hz.q !== inQ) {
               const pFirst = clamp(1 - inD / HP.firstMax, 0, 1) * (HP.firstK[trait.temper] ?? 1);
               const qEarly = inQ.hzPlan && inQ.hzPlan.plan === 'early';
-              const plan = HAYAMI.on && inQ.hayami ? (simRandom() < (HP.sashiP[trait.temper] ?? 0.45) ? 'sashi' : 'makuri') : !qEarly && simRandom() < pFirst ? 'first' : simRandom() < (HP.sashiP[trait.temper] ?? 0.45) ? 'sashi' : 'makuri';
+              const plan = HAYAMI.on && prof.hayami ? 'sashi' : HAYAMI.on && inQ.hayami ? (simRandom() < (HP.sashiP[trait.temper] ?? 0.45) ? 'sashi' : 'makuri') : !qEarly && simRandom() < pFirst ? 'first' : simRandom() < (HP.sashiP[trait.temper] ?? 0.45) ? 'sashi' : 'makuri';
               mem.hz = { q: inQ, plan, d: inD }; b.hzPlan = { plan, side: 'out' };
             }
             const pl = mem.hz.plan;
@@ -1873,6 +1908,7 @@ function makeDriver(prof, trait = {}) {
     o.steer += (steerT - o.steer) * (1 - Math.exp(-prof.react * (mem.emergency > 0 ? 3 : 1.6) * dt));
     o.roll += (rollT - o.roll) * k;
     o.pitch += (pitchT - o.pitch) * k;
+    if (mem.knOn && mem.kn && mem.kn.ph === 'piv' && HAYAMI.direct) { o.thr = thrT; o.steer = steerT; o.roll = rollT; o.pitch = pitchT; }   // d440 速水's pivot: straight from まえ's trigger and stick, no CPU easing
     if (mem.wilGo) { o.willie = true; mem.wilGo = false; }
     if (mem.tpGo) { o.trimSnap = true; mem.tpGo = false; }
     return o;
@@ -2119,7 +2155,9 @@ function pickW(pairs) { let r = simRandom() * pairs.reduce((a, p) => a + p[1], 0
 // d408 (まえ: モーターの伸びだけの最高速は 81.5 km/h まで): a one-off race's motor — below par as before (down to 0.95), above par
 // squeezed to MOTOR_TOP.max (was 1.04 = 83 km/h)
 const MOTOR_TOP = { max: 1.023 };
-const motorNobiDraw = u => { const x = 0.95 + u * 0.09; return x > 1 ? 1 + (x - 1) * (MOTOR_TOP.max - 1) / 0.04 : x; };
+// d440 (まえ 2026-12-12: 伸び△で最高速75km/hは道中で追いつかれすぎ) — the worst motor's floor 0.95 → 0.975 (≈77–78 km/h, 1–2 below an average one)
+const NOBI_FLOOR = 0.975;
+const motorNobiDraw = u => { const x = NOBI_FLOOR + u * (1.04 - NOBI_FLOOR); return x > 1 ? 1 + (x - 1) * (MOTOR_TOP.max - 1) / 0.04 : x; };
 // d172 体格 (SETSU.body): drawn for 節間 riders in setsu.js; a one-off race draws its riders' bodies from a hash of the
 // motors it already drew (no simRandom — the race's own random sequence is untouched)
 function weightDraw(sex, h, rnd = Math.random) { const B = SETSU.body, dh = h != null ? (h - B.hMean[sex === 'f' ? 'f' : 'm']) * B.wPerCm : 0; return Math.round(((sex === 'f' ? 45.5 + rnd() * 3 + rnd() * 2.5 : 50.5 + rnd() * 3.5 + rnd() * 3) + dh) * 2) / 2; }
@@ -3096,6 +3134,10 @@ let startAssist = false;
 try { startAssist = localStorage.getItem('honorGP.stAssist') === 'on'; } catch (e) {}
 const RACE_MODE = { fixedLead: 20, dashEarly: 6 };   // d213: a dash boat's lever is the player's from 18 s out (the CPU's own 起こし from a deep dash came at 13–16 s, before the old 12 s hand-over)   // s before the start a 枠なり race begins
 const RACE_CLS = [['', 'おまかせ'], ['3', 'B2'], ['2', 'B1'], ['1', 'A2'], ['0', 'A1'], ['4', 'A1★トップ'], ['5', 'A1★記念'], ...NAMED.map(n => ['n:' + n.id, `${n.name}（${n.cls}）`])];   // value = DRIVERS index, or n:<id> a named rider (d203)
+// d440 (まえ 2026-12-12: 公開しない開発用に、GPモードの走りと同じ6艇レース): GPクラスのCPU と 宇城 速水（GP）— dev builds only (venueDevOn), with a top motor
+const RACE_CLS_DEV = [['gp', 'GP（開発用）'], ['gp:hayami', '宇城 速水（GP・開発用）']];
+const RACE_GP = { motorDraws: 3 };   // a GP motor: the best of 3 draws for each of 出足・伸び・回り足 (GPモード only hands out the top machines)
+const raceGpOn = () => typeof venueDevOn === 'function' && venueDevOn();
 let raceCfg = { no: 1, start: 'pit', tilt: -0.5, cls: [null, null, null, null, null, null], venue: null };   // d236 venue: null = the menu's コース
 try { const c = JSON.parse(localStorage.getItem('honorGP.raceCfg') || 'null'); if (c && c.no >= 1 && c.no <= 6 && Array.isArray(c.cls)) raceCfg = Object.assign(raceCfg, c); } catch (e) {}
 function raceModeRows(cfg, fixed) {
@@ -3105,6 +3147,10 @@ function raceModeRows(cfg, fixed) {
     if (r.no === cfg.no) {
       r.player = true; r.prof = DRIVERS[0];   // the player rides as an A1 (only its shadow CPU uses it)
       r.body = { sex: 'm', height: SETSU.body.ref, weight: SETSU.minWt.m, rideWt: SETSU.minWt.m }; r.motor.weightK = 1; r.motor.weightGrip = 1;
+    } else if ((c === 'gp' || c === 'gp:hayami') && raceGpOn()) {
+      r.prof = c === 'gp:hayami' ? { ...gpProf(), hayami: true } : gpProf();
+      if (c === 'gp:hayami') r.name = '宇城 速水';
+      for (let k = 1; k < RACE_GP.motorDraws; k++) { r.motor.deashi = Math.max(r.motor.deashi, 0.94 + Math.random() * 0.12); r.motor.nobi = Math.max(r.motor.nobi, motorNobiDraw(Math.random())); r.motor.mawari = Math.max(r.motor.mawari || 1, 0.95 + Math.random() * 0.1); }
     } else if (typeof c === 'string' && c.startsWith('n:') && NAMED_BY(c.slice(2))) namedRow(r, NAMED_BY(c.slice(2)), fixed);
     else if (c != null && DRIVERS[c]) r.prof = DRIVERS[c];
   }
@@ -3162,7 +3208,7 @@ function rsDraw() {
   for (const lb of $('rsCpu').children) lb.hidden = +lb.dataset.no === raceCfg.no;
   for (const sel of $('rsCpu').querySelectorAll('select')) {
     const i = +sel.dataset.no - 1, c = raceCfg.cls[i];
-    sel.value = c == null || (typeof c === 'string' && !NAMED_BY(c.slice(2))) ? '' : String(c);
+    sel.value = c == null || (typeof c === 'string' && !(c.startsWith('gp') ? raceGpOn() : NAMED_BY(c.slice(2)))) ? '' : String(c);
     for (const op of sel.options) if (op.value.startsWith('n:')) op.textContent = RACE_CLS.find(x => x[0] === op.value)[1] + (raceCfg.cls.some((x, j) => j !== i && j !== raceCfg.no - 1 && x === op.value) ? '（他の枠）' : '');
   }
 }
@@ -3182,14 +3228,19 @@ if ($('raceSetup')) {
     const lb = document.createElement('label'); lb.dataset.no = no;
     const tag = document.createElement('b'); tag.textContent = no; Object.assign(tag.style, { background: LANE_COL[no - 1][0], color: LANE_COL[no - 1][1], borderRadius: '4px', padding: '0 6px', fontFamily: 'var(--f-num)' });
     const sel = document.createElement('select'); sel.dataset.no = no; sel.setAttribute('aria-label', `${no}号艇の相手`);
-    for (const [v, t] of RACE_CLS) { const op = document.createElement('option'); op.value = v; op.textContent = t; sel.appendChild(op); }
+    for (const [v, t] of [...RACE_CLS, ...(raceGpOn() ? RACE_CLS_DEV : [])]) { const op = document.createElement('option'); op.value = v; op.textContent = t; sel.appendChild(op); }
     sel.addEventListener('change', () => {
-      const v = sel.value === '' ? null : sel.value.startsWith('n:') ? sel.value : +sel.value;
-      if (typeof v === 'string') raceCfg.cls.forEach((c, i) => { if (c === v) raceCfg.cls[i] = null; });   // one of each named rider per race
+      const v = sel.value === '' ? null : sel.value.startsWith('n:') || sel.value.startsWith('gp') ? sel.value : +sel.value;
+      if (typeof v === 'string' && v !== 'gp') raceCfg.cls.forEach((c, i) => { if (c === v) raceCfg.cls[i] = null; });   // one of each named rider per race
       raceCfg.cls[no - 1] = v; rsDraw();
     });
     Object.assign(lb.style, { display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0 }); Object.assign(sel.style, { flex: 1, minWidth: 0 });
     lb.append(tag, sel); $('rsCpu').appendChild(lb);
+  }
+  if (raceGpOn()) {   // d440 dev: one press puts the whole field on GP（速水 included if he was picked）
+    const gb = document.createElement('button'); gb.type = 'button'; gb.className = 'btn ghost'; gb.style.justifySelf = 'start'; gb.textContent = '相手を全員GPに（開発用）';
+    gb.addEventListener('click', () => { raceCfg.cls = raceCfg.cls.map(c => c === 'gp:hayami' ? c : 'gp'); rsDraw(); });
+    $('rsCpu').after(gb);
   }
   $('rsStart').addEventListener('change', e => { raceCfg.start = e.target.value; });
   if ($('rsVenue')) $('rsVenue').addEventListener('change', e => { raceCfg.venue = e.target.value; });

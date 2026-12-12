@@ -181,7 +181,7 @@ const strHash = str => { let h = 2166136261; for (const ch of String(str)) h = M
 
 // ---- モーター：素性(0–100)→出足・回り足・伸びの倍率
 // multiplier at 0 / 25 / 50 / 75 / 100: steep at the bottom (a ワースト機 is hopeless), flattening at the top
-const MOTOR_K = { low: [0.90, 0.97, 1, 1.025, 1.05], mid: [0.92, 0.975, 1, 1.02, 1.04], top: [0.955, 0.985, 1, 1.012, 1.02] };
+const MOTOR_K = { low: [0.90, 0.97, 1, 1.025, 1.05], mid: [0.92, 0.975, 1, 1.02, 1.04], top: [0.975, 0.99, 1, 1.012, 1.02] };   // d440 (まえ): 伸び's worst raised 0.955 → 0.975
 const motorMul = (x, band) => { const k = MOTOR_K[band], f = clamp(x, 0, 100) / 25, i = Math.min(3, Math.floor(f)); return k[i] + (k[i + 1] - k[i]) * (f - i); };
 
 // ---- ボート：素性→回り・乗り心地・抵抗の倍率
