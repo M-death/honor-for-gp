@@ -396,7 +396,7 @@ VR = (() => {
     // d229 夕方: decided when the file is made (a 節間 race's season and start time are set just after the recorder starts)
     if (!R.tod) R.tod = R.night ? 'night' : typeof todNow === 'function' ? todNow() : 'day';
     const race = st ? { title: st.kind || null, raceNo: st.R ?? null, grade: setsu.grade === 'sg' ? 'SG' : '一般', venueName: (VENUES_GEO[setsu.venue] || VENUE).name, venueId: setsu.venue, date: null, day: st.day ?? null,
-                        dayLabel: SETSU.dayJa[st.day] || null, startTime: st.R ? hourTxt(raceHourOf(venueOf(setsu.venue), st.R)) : st.env && st.env.time || null }   // d258: ナイター 1R 15:10
+                        dayLabel: (typeof setsuDayJa === 'function' && setsu ? setsuDayJa(st.day) : SETSU.dayJa[st.day]) || null, startTime: st.R ? hourTxt(raceHourOf(venueOf(setsu.venue), st.R)) : st.env && st.env.time || null }   // d258: ナイター 1R 15:10
       : { grade: !R.solo && sgMode ? 'SG' : null, venueName: VENUE.name, venueId: VENUE.id, date: null, ...(R.info || (R.info = raceInfo(R.mode, R.tod))) };   // d249 venue; d250 race-info-v1
     const env = Object.assign(R.solo || !waterEnv ? { calm: true, laps: R.solo ? TA.laps : 3 } : { laps: raceLaps(), dir: waterEnv.dir, wind: waterEnv.wind, windVec: { wx: waterEnv.wx, wy: waterEnv.wy },
       tideFlow: waterEnv.cx, tideFlowVec: { cx: waterEnv.cx || 0, cy: waterEnv.cy || 0 }, wave: waterEnv.wave, rain: !!waterEnv.rain, stabilizer: !!waterEnv.stabilizer, temp: waterEnv.temp, waterTemp: waterEnv.wtemp ?? null, tideLv: waterEnv.tideLv }, { timeOfDay: R.tod || (R.night ? 'night' : 'day'), lighting: { night: 'floodlights', evening: 'sunset' }[R.tod || (R.night ? 'night' : 'day')] || 'daylight' });   // d217 ナイトレース

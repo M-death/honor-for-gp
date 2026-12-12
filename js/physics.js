@@ -831,7 +831,7 @@ function rpFinish(f) {
   for (const r of f.boats) res.push(`R ${r.no} course=${r.trait ? r.trait.course : '-'}${r.trait && r.trait.slow ? ' slow' : ' dash'} ST=${r.st == null ? '-' : rpN(r.st, 2)} fin=${r.fin != null ? rpN(r.fin - rp.zero, 2) : '-'}${r.relegated ? ' relegated' : ''}${r.out ? ' ' + r.out : ''}${r.dq ? ' dq' : ''}${r.flying ? ' F' : ''}`);
   const text = [...rp.head, ...rp.rows, '#events (t, message)', ...rp.ev, ...res].join('\n');
   const st = f.setsu && f.setsu.race;
-  rpLast = { at: Date.now(), title: `${st ? `節間 ${SETSU.dayJa[setsu ? setsu.day : 0] || ''} ${st.R}R ${st.kind}` : f.playerNo ? 'レース練習' : 'デモ'}　${resultLine()}`, text };
+  rpLast = { at: Date.now(), title: `${st ? `節間 ${(setsu ? setsuDayJa(setsu.day) : '')} ${st.R}R ${st.kind}` : f.playerNo ? 'レース練習' : 'デモ'}　${resultLine()}`, text };
   if (typeof document !== 'undefined' && $('rpChip')) { $('rpChip').hidden = false; clearTimeout(rpFinish.t); rpFinish.t = setTimeout(() => { $('rpChip').hidden = true; }, 25000); }
 }
 const rpLoad = () => { try { return JSON.parse(localStorage.getItem(rpSrc ? rpSrc.key : rpKeyNow()) || '[]'); } catch (e) { return []; } };
