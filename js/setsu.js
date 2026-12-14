@@ -290,10 +290,13 @@ function champCtx(t) {
     me: { name: me.name, place: mr ? mr.place : null, mark: mr ? mr.mark : null },
     runs: c.runs.map(x => ({ day: setsuDayJa(x.day).replace(/（.*$/, ''), kind: x.kind, waku: x.waku, st: x.st, place: x.place, mark: x.mark })) };   // d448: the 節 card
 }
+// d461 (まえ 2026-12-14: 自分が優勝しなくてもセレモニーに入ろう、スタッフロールは自分が優勝した時): in the GPモード the グランプリ優勝戦's
+// ceremony comes whoever wins it; the end roll after it only for my own title (champEndRoll in champGP's finish)
+const champAll = x => setsu && setsu.grade === 'gp' && !!CHAMP_SCREEN.art[x.kind];
+const champWants = x => !CHAMP_SCREEN.onlyPlayer || CHAMP_SCREEN.preview || setsu.racers[x.id].player || champAll(x);
 function champCheck() {
-  const only = CHAMP_SCREEN.onlyPlayer && !CHAMP_SCREEN.preview;
-  const t = setsu && setsu.titles && setsu.titles.find(x => !x.shown && (!only || setsu.racers[x.id].player));
-  if (setsu && setsu.titles) for (const x of setsu.titles) if (!x.shown && x !== t && only && !setsu.racers[x.id].player) x.shown = true;
+  const t = setsu && setsu.titles && setsu.titles.find(x => !x.shown && champWants(x));
+  if (setsu && setsu.titles) for (const x of setsu.titles) if (!x.shown && x !== t && !champWants(x)) x.shown = true;
   if (!t || $('champScr')) return;
   t.shown = true; setsuSave();
   const ctx = champCtx(t), done = () => { const e = $('champScr'); if (e) e.remove(); if (CHAMP_SCREEN.preview) return champPreviewEnd(); setsuRender(); };
@@ -560,7 +563,8 @@ CHAMP_SCREEN.show = (ctx, done) => {
     if (over) return; over = true; CHAMP_SCREEN.clock = null;
     d.style.opacity = 0;
     const end = () => { if (rp) rp.close(); champRpDrop(); setTimeout(() => { d.remove(); done(); }, 50); };
-    setTimeout(() => { d.style.display = 'none'; if (rp) rp.play(); champEndRoll(!!rp, end); }, 600);
+    setTimeout(() => { d.style.display = 'none'; if (!(ctx.champ.isPlayer || CHAMP_SCREEN.preview)) return end();   // d461: someone else's title — no end roll
+      if (rp) rp.play(); champEndRoll(!!rp, end); }, 600);
   };
   d.addEventListener('click', e => { if (e.target === ok) return; if (stage < 5) skip(); });
   ok.addEventListener('click', finish);
@@ -660,12 +664,12 @@ function setsuRaceDone(abandon) {
   for (const id of race.entries) if (setsu.racers[id].kikyo) res.marks[id] = '欠';   // d446: 即日帰郷, the lane was empty
   if (runLog) runLogEnd('節間');
   // d449: my ride in a final with a ceremony — keep its log for the ceremony's replay (made now, while the fleet is still here)
-  const keep = (res.self || CHAMP_SCREEN.preview) && !abandon && CHAMP_SCREEN.art[race.kind] && typeof VR !== 'undefined' && VR.has && VR.has();
+  const keep = (res.self || CHAMP_SCREEN.preview || setsu.grade === 'gp') && !abandon && CHAMP_SCREEN.art[race.kind] && typeof VR !== 'undefined' && VR.has && VR.has();
   if (keep) { try { const R = VR.rec; if (R.state === 'RECORDING') { if (R.endT == null) VR.finish('partial', time, '優勝戦'); VR.coast(); } CHAMP_SCREEN.vr = VR.file(null); if (typeof bgmLoad === 'function') bgmLoad(CHAMP_SCREEN.bgm); } catch (e) { CHAMP_SCREEN.vr = null; } }
   fleet = null; waterEnv = null; $('order').hidden = true; refreshFleetUi();
   setsuRecord(race, res); setsuSave();
   if (CHAMP_SCREEN.preview) for (const x of setsu.titles || []) { if (!CHAMP_SCREEN.art[x.kind]) x.shown = true; }   // 試写: the GP final's ceremony only
-  else if (keep && !(setsu.titles || []).some(x => !x.shown && setsu.racers[x.id].player)) champRpDrop();   // not mine
+  else if (keep && !(setsu.titles || []).some(x => !x.shown && champWants(x))) champRpDrop();   // no ceremony for it
   if (res.self) setsuMyToast(race);
   setsuOpen();
 }
