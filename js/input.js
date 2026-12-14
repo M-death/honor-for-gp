@@ -361,7 +361,7 @@ function bgmConfig() {
   try { fetch('bgm/bgm.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j || !j.tracks) return;
     const tr = {};
-    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal', 'champ', 'champRp']) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' || k === 'champ' || k === 'champRp' }; }
+    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal', 'champ', 'champRp', 'gpDay', 'gpEve', 'gpNight']) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' || k === 'champ' || k === 'champRp' }; }
     BGM.tr = tr; BGM.enabled = !!j.enabled; BGM.free = !!j.free; show(BGM.enabled);
   }).catch(() => {}); } catch (e) {}
 }
@@ -404,11 +404,32 @@ function bgmStart(key, pos, fade) {
 }
 const BGM_MENU = ['start', 'pmenu', 'setsu', 'setsuNewBox', 'waku', 'manualBox', 'raceSetup', 'settings'];
 const bgmShown = id => $(id) && !$(id).hidden;
+// d457 (まえ 2026-12-14: GPのレース中の曲、まず夕方から。GPシリーズにも): a GP / GPシリーズ race on the water (my own or watched) has
+// its own track by the time of day (gpDay / gpEve / gpNight in bgm.json), even where the game's BGM is off. It starts at the pit
+// signal (at the start of the race when the ピット離れ is skipped), then runs on by itself and starts over at its end; it stops
+// with the results. undefined = not this case (a time of day without its track falls back to the usual BGM)
+const BGM_GP_TOD = { day: 'gpDay', evening: 'gpEve', night: 'gpNight' };
+function bgmGP() {
+  if (!fleet || !fleet.setsu || typeof setsuIsGP !== 'function' || !setsuIsGP() || lab.active) return undefined;
+  const key = BGM_GP_TOD[typeof todNow === 'function' ? todNow() : 'day'];
+  if (!key || !BGM.tr[key]) return undefined;
+  if (fleet.resShown || bgmShown('resBox')) return null;
+  const cur = bgm.cur;
+  if (cur && cur.key === key && !cur.ended && bgm.gpFleet === fleet) return { key };   // playing: left to run (pauses and fast spectating don't make it jump)
+  if (fleet.bgm0 == null) {
+    if (SS.phase === 'entry') { if (!(fleet.entry && fleet.entry.go != null && time >= fleet.entry.go)) return { key: 'wait:' + key }; fleet.bgm0 = fleet.entry.go; }
+    else fleet.bgm0 = time;
+  }
+  if (!running || paused) return null;
+  bgm.gpFleet = fleet;
+  return { key, pos: Math.max(0, time - fleet.bgm0) };
+}
 // what should be playing now: { key, pos (synced tracks only) } or null
 function bgmWant() {
   if (!bgm.on || !snd.on || !snd.ctx || document.hidden) return null;
   { const cm = typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.music ? CHAMP_SCREEN.music() : undefined;   // d449: the 優勝 ceremony has its own tracks (even where the game's BGM is off)
     if (cm !== undefined) return cm && BGM.tr[cm.key] ? cm : null; }
+  { const gp = bgmGP(); if (gp !== undefined) return gp; }   // d457
   if (!BGM.enabled) return null;
   // d366 (体験版 BGM, まえ): title screen, then 羽美's tutorial + 足合わせ (incl. her show lap) have their own tracks
   if (BGM.tr.title && bgmShown('titleScr')) return { key: 'title' };

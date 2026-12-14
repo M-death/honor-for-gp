@@ -7,7 +7,22 @@
     },
     "champRp": {
       "file": "champ_roll.mp3"
+    },
+    "gpEve": {
+      "file": "gp_eve.mp3",
+      "loop": [
+        0,
+        9999
+      ]
+    },
+    "gpNight": {
+      "file": "gp_night.mp3",
+      "loop": [
+        0,
+        9999
+      ]
     }
   },
-  "note_champ": "d449: champ = グランプリ優勝セレモニー（まえの「Champagne on the Podium」2:59、セレモニーの時計に合わせて鳴る・enabled が false でも鳴る）。champRp = その後のエンドロール（リプレイ付き、「The Final Mark」2:32）。"
+  "note_champ": "d449: champ = グランプリ優勝セレモニー（まえの「Champagne on the Podium」2:59、セレモニーの時計に合わせて鳴る・enabled が false でも鳴る）。champRp = その後のエンドロール（リプレイ付き、「The Final Mark」2:32）。",
+  "note_gp": "d457: GP・GPシリーズのレース中の曲（enabled が false でも鳴る）。gpEve = 夕方（まえの「Burning Through The Rain」96k）。gpNight = 夜（「Run to the Moon」64k）。gpDay / gpNight を置けばその時間帯にも鳴る。ピット離れの合図（省略時はレースの始まり）から流し、曲が終わったら頭から。"
 }
