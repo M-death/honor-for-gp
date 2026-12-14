@@ -1039,7 +1039,7 @@ function gpLot(r) {
     r.lot = { order: gpRank(dr.map(id => setsu.racers[id]), r.kind).map(q => q.id), env: setsuShuffle([...Array(dr.length).keys()]), out: r.entries.filter(id => setsu.racers[id].excl), pick: {}, open: false }; setsuSave(); }
   return r.lot;
 }
-const gpLotNext = lot => lot.order.find(id => !(id in lot.pick));
+const gpLotNext = lot => lot.order.find(id => !(id in lot.pick));   // undefined when all have one — an id can be 0 (the player): test with == null, never !next
 const gpLotTaken = (lot, s) => Object.keys(lot.pick).find(id => lot.pick[id] === s);
 let gpLotTimer = 0, gpLot3d = false;
 function gpDrawHtml() { return `<div id="gpDrawBox">${gpDrawInner()}</div>`; }
@@ -1059,7 +1059,7 @@ function gpDrawInner() {
   const lot = gpLot(r), me = setsuMe(), next = gpLotNext(lot), Q = id => setsu.racers[id];
   let h = `<p class="setsu-h">${r.R}R ${r.kind}：枠番抽選</p><p>封筒を引く順番は${r.kind}の得点率の高い順です（同点は1着の数、次に賞金順位）。</p>`;
   h += `<p style="font-size:13px">${lot.order.map((id, i) => { const on = id === next && !lot.open; return `<span style="display:inline-block;margin:2px 4px;padding:1px 6px;border-radius:4px;${on ? 'background:#ffd34d;color:#222;font-weight:700;' : ''}${Q(id).player ? 'text-decoration:underline;' : ''}">${i + 1}. ${setsuEsc(Q(id).name)} <small>${gpRate(Q(id), r.kind).toFixed(2)}</small></span>`; }).join('')}</p>`;
-  if (next) {
+  if (next != null) {   // d462: the player's id is 0 — `if (next)` took my turn for 'all drawn' and opened the 3D stage without my envelope
     const mine = next === me.id;
     h += `<div style="display:flex;flex-wrap:wrap;justify-content:center">${lot.env.map((_, s) => s).map(s => { const t = gpLotTaken(lot, s);
       return `<div style="text-align:center;margin:4px;width:66px"><button class="gp-env" data-env="${s}" ${t || !mine ? 'disabled' : ''} style="width:62px;height:84px;border:2px solid ${t ? '#777' : '#ffd34d'};border-radius:6px;background:linear-gradient(160deg,#e0453c,#a61e1e);color:#fff;font-weight:700;font-size:13px;opacity:${t ? .35 : 1};cursor:${mine && !t ? 'pointer' : 'default'};transition:transform .3s">枠番</button><div style="font-size:11px;min-height:15px">${t ? setsuEsc(Q(t).name) : ''}</div></div>`; }).join('')}</div>`;
@@ -1087,7 +1087,7 @@ function gpDrawWire() {
   };
   const op = $('gpLotOpen'); if (op) op.addEventListener('click', open2d);
   // d429 (まえ: 選んだらこの画面に): once all six hold one, the 3D stage — they line up, the call, open together, hold up the 枠番
-  if (!next && !lot.open && !gpLot3d) {
+  if (next == null && !lot.open && !gpLot3d) {
     gpLot3d = true;
     const ent = []; for (const id of lot.order) ent[lot.env[lot.pick[id]]] = id; ent.push(...(lot.out || []));
     const hash = t => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -1098,7 +1098,7 @@ function gpDrawWire() {
   const dn = $('gpLotDone'); if (dn) dn.addEventListener('click', () => { r.drawn = true; delete r.lot; setsuSave(); setsuRender(); });
   // the CPU riders take theirs one after another
   clearTimeout(gpLotTimer);
-  if (next && next !== me.id) gpLotTimer = setTimeout(() => {
+  if (next != null && next !== me.id) gpLotTimer = setTimeout(() => {
     if (gpDrawRace() !== r || gpLotNext(lot) !== next) return;
     const free = lot.env.map((_, s) => s).filter(s => !gpLotTaken(lot, s));
     lot.pick[next] = free[setsuRand(free.length)]; setsuSave(); gpDrawPaint();
