@@ -1,5 +1,13 @@
 {
   "enabled": false,
   "note": "BGMの設定。enabled を true にすると鳴る。曲を置くときは mp3 を bgm/ に置いて tracks に file・loop（秒）などを書く。使える場面: menu / race / race2 / ta / goal。説明は bgm/BGM.md",
-  "tracks": {}
+  "tracks": {
+    "champ": {
+      "file": "champ.mp3"
+    },
+    "champRp": {
+      "file": "champ_roll.mp3"
+    }
+  },
+  "note_champ": "d449: champ = グランプリ優勝セレモニー（まえの「Champagne on the Podium」2:59、セレモニーの時計に合わせて鳴る・enabled が false でも鳴る）。champRp = その後のエンドロール（リプレイ付き、「The Final Mark」2:32）。"
 }

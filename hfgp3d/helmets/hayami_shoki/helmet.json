@@ -1,0 +1,92 @@
+{
+ "schema": "hfgp-helmet-pack-v1",
+ "id": "hayami_shoki",
+ "name": "速水 公式（赤黒マジョーラ・フレイム・両サイド「鍾馗」）",
+ "character": "速水",
+ "auto_for_named": "hayami",
+ "selectable": true,
+ "finish": {
+  "name": "metal",
+  "roughness": 0.28,
+  "metalness": 0.75
+ },
+ "flip": {
+  "a": "#6a0a12",
+  "b": "#0e0e10"
+ },
+ "files": {
+  "male": {
+   "overlay": "overlay_male_4096.png",
+   "map": "map_male_2048.png",
+   "map_light": "map_male_1024.png",
+   "preview_base": "preview_base_male_2k.jpg",
+   "flip_mask": "flip_male_4096.png"
+  },
+  "female": {
+   "overlay": "overlay_female_4096.png",
+   "map": "map_female_2048.png",
+   "map_light": "map_female_1024.png",
+   "preview_base": "preview_base_female_2k.jpg",
+   "flip_mask": "flip_female_4096.png"
+  }
+ },
+ "recipe": {
+  "schema": "hfgp-helmet-v1",
+  "base": "#c4141c",
+  "rim": "#0e0e10",
+  "chin": "#0e0e10",
+  "finish": "metal",
+  "flip": {
+   "a": "#6a0a12",
+   "b": "#0e0e10"
+  },
+  "parts": [
+   {
+    "t": "kanji",
+    "az": 132,
+    "el": 20,
+    "w": 40,
+    "h": 20,
+    "r": 0,
+    "c": "#f4f4f2",
+    "o": "#0e0e10",
+    "ow": 1.2,
+    "s": "鍾馗",
+    "m": 1
+   },
+   {
+    "t": "flame",
+    "az": 82,
+    "el": 42,
+    "w": 62,
+    "h": 26,
+    "r": 180,
+    "c": "#0e0e10",
+    "o": "#f2a21a",
+    "ow": 1.0,
+    "m": 1
+   },
+   {
+    "t": "flame",
+    "az": 118,
+    "el": -6,
+    "w": 56,
+    "h": 22,
+    "r": 180,
+    "c": "#0e0e10",
+    "o": "#f2a21a",
+    "ow": 1.0,
+    "m": 1
+   },
+   {
+    "t": "band",
+    "az": 0,
+    "el": 30,
+    "w": 170,
+    "h": 3,
+    "r": 90,
+    "c": "#0e0e10"
+   }
+  ]
+ }
+}

@@ -1,0 +1,57 @@
+{
+ "schema": "hfgp-livery-v1",
+ "name": "omura_gp_gold",
+ "images": {
+  "base": "base.jpg",
+  "gloss": "gloss.jpg",
+  "lane": "lane.png",
+  "base_light": "base_light.jpg"
+ },
+ "paint": {
+  "roughness": 0.14,
+  "coat": 1,
+  "coatRoughness": 0.04
+ },
+ "marks": [
+  {
+   "type": "number",
+   "panel": "S",
+   "u": 0.12,
+   "v": 0.31,
+   "height": 0.27,
+   "maxWidth": 0.061,
+   "fill": "laneText",
+   "italic": 0.09
+  },
+  {
+   "type": "number",
+   "panel": "P",
+   "u": 0.88,
+   "v": 0.31,
+   "height": 0.27,
+   "maxWidth": 0.061,
+   "fill": "laneText",
+   "italic": 0.09
+  },
+  {
+   "type": "surname",
+   "panel": "T",
+   "u": 0.754,
+   "v": 0.673,
+   "rotate": 0,
+   "height": 0.089,
+   "maxWidth": 0.135,
+   "fill": "#101014"
+  },
+  {
+   "type": "surname",
+   "panel": "T",
+   "u": 0.754,
+   "v": 0.327,
+   "rotate": 180,
+   "height": 0.089,
+   "maxWidth": 0.135,
+   "fill": "#101014"
+  }
+ ]
+}

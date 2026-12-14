@@ -24,7 +24,7 @@ function stage() {
   ov = document.createElement('div'); ov.id = 'gpDraw3d';
   ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#111;color:#eee;font-family:inherit';
   ov.innerHTML = `<div id="gd3sub" style="position:absolute;left:0;right:0;top:9%;text-align:center;font-size:clamp(18px,3.4vw,30px);font-weight:700;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .3s">それでは、開封してください</div>
-    <div id="gd3res" style="position:absolute;left:0;right:0;top:7%;text-align:center;opacity:0;transition:opacity .4s"><div id="gd3txt" style="font-size:clamp(18px,3vw,26px);font-weight:700;margin-bottom:10px;text-shadow:0 2px 6px #000"></div><button class="btn" id="gd3ok">番組を見る</button></div>
+    <div id="gd3res" style="position:absolute;left:0;right:0;top:7%;text-align:center;opacity:0;transition:opacity .4s"><div id="gd3txt" style="font-size:clamp(18px,3vw,26px);font-weight:700;margin-bottom:10px;text-shadow:0 2px 6px #000"></div><button class="btn" id="gd3ok" disabled>番組を見る</button></div>
     <button class="btn ghost" id="gd3skip" style="position:absolute;right:14px;top:14px">スキップ</button><div id="gd3lab"></div>`;
   document.body.appendChild(ov);
   R = new THREE.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.setSize(innerWidth, innerHeight);
@@ -212,7 +212,9 @@ window.GPDraw3D = {
     setTimeout(() => { if (!ov) return; sub.style.opacity = 1;
       try { const u = new SpeechSynthesisUtterance('それでは、開封してください'); u.lang = 'ja-JP'; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }, 1200);
     setTimeout(() => { if (ov) sub.style.opacity = 0; }, 3700);
-    setTimeout(() => { if (!ov) return; ov.querySelector('#gd3txt').textContent = me ? `あなたは ${me.lane + 1}号艇` : ''; res.style.opacity = 1; }, 6200);
+    setTimeout(() => { if (!ov) return; ov.querySelector('#gd3txt').textContent = me ? `あなたは ${me.lane + 1}号艇` : ''; res.style.opacity = 1;
+      // d445 (まえ: 番組を見るをコントローラのAで): enabled only once the result is up, and the pad cursor goes to it
+      const ok = ov.querySelector('#gd3ok'); ok.disabled = false; if (typeof padMenuMark === 'function') padMenuMark(ok); }, 6200);
     loop();
   },
   close

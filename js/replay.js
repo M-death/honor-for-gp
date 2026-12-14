@@ -35,7 +35,7 @@ function rpvPrep(d) {
   const rows = order.map((no, k) => {
     const en = ents.find(e => e.no === no) || {};
     return { no, k, b: { x: 0, y: 0, a: 0, v: 0, tilt: +en.tilt || 0 }, inp: { thr: 0, steer: 0, roll: 0, pitch: 0 }, col: en.colors || [PLAYER_STYLE.hull, PLAYER_STYLE.num], prof: { top: false },
-      name: en.name || null, helmet: en.helmet || null, racerId: en.racerId || null,
+      name: en.name || null, helmet: en.helmet || null, boatLivery: en.boatLivery || null, racerId: en.racerId || null,
       body: en.body ? { sex: en.body.sex, height: en.body.heightCm, weight: en.body.weightKg } : null,   // d415: 3D draws the rider from the log (女子・身長→伏せ姿勢・ヘルメット)
       cls: en.class || null, course: en.course || null, wake: [], gone: false, out: null, fin: null, flying: false, passed1M: false, laps: 0, rk: 0, land: land.get(no) || [] };
   });
@@ -198,10 +198,10 @@ function rpvPad(dt) {
   RPV.padPrev = g.buttons.map(b => b.pressed);
 }
 // tick() in main.js hands the frame here while a replay is on
-function rpvFrame(dt) { rpvTick(dt); if (!RPV.on) return; updateAudio(); draw(); }
+function rpvFrame(dt) { rpvTick(dt); if (!RPV.on) return; updateAudio(); if (typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.music && CHAMP_SCREEN.music() !== undefined) try { updateBgm(); } catch (e) {} draw(); }   // d449: the 優勝 ceremony's music runs over its replay
 
 { // the recorded race is drawn, not driven: no BGM, the fixed cameras look at a place instead of the boats
-  const _w = bgmWant; bgmWant = () => RPV.on ? null : _w();
+  const _w = bgmWant; bgmWant = () => RPV.on && !(typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.music && CHAMP_SCREEN.music() !== undefined) ? null : _w();
   const _t = camAutoTargets; camAutoTargets = () => RPV.on && RPV.fixed ? RPV.fixed : _t();
 }
 $('rpvPlay').addEventListener('click', () => { if (RPV.t >= RPV.P.t1) RPV.t = RPV.P.t0; RPV.play = !RPV.play; rpvUi(true); });

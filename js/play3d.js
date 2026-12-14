@@ -805,6 +805,7 @@ function makeWall() {
 function wallFeed(b) {
   let L = wallS.get(b); if (!L) { L = []; wallS.set(b, L); }
   while (L.length && time - L[0].t > FX.wall.life) L.shift();
+  if (L.length && L[L.length - 1].t > time + .02) L.length = 0;   // d452 (まえ: リプレイを巻き戻すと水の壁): samples from the future after a seek back — their negative age blew the curtain up into a giant wall
   if (fin(b.cap) > 0 || b.fallen) return L;
   const v = fin(b.v), sk = lim((b.splashK || 0) / 1.2, 0, 1.4), yaw = fin(b.yaw), sl = lim((Math.abs(b.slip || 0) - .05) / .25, 0, 1);
   // d311 (まえ: 飛沫の高さ・強さにもうねりの影響): crossing wake or the left-over swell (both end up in wakeBump, logged for replays)
@@ -822,7 +823,7 @@ function drawWalls(rows) {
   const W = FX.wall, P = wallMesh.geometry.attributes.position.array, UV = wallMesh.geometry.attributes.uv.array, A = wallMesh.geometry.attributes.alpha.array;
   let n = 0;
   const col = (q) => {   // the bottom and top of the curtain at one sample, now
-    const age = time - q.t, u = age / W.life, rise = Math.min(1, age / .12), out = W.out * age * (.6 + q.k * .6);
+    const age = Math.max(0, time - q.t), u = age / W.life, rise = Math.min(1, age / .12), out = W.out * age * (.6 + q.k * .6);
     const h = W.h * q.k * rise * (1 - u * u), lean = W.lean * q.k * rise;
     return { bx: q.x + q.ox * out, by: q.y + q.oy * out, tx: q.x + q.ox * (out + lean), ty: q.y + q.oy * (out + lean), h, a: W.alpha * (1 - u) * Math.min(1, q.k * 1.4) };
   };
@@ -844,7 +845,7 @@ function drawWalls(rows) {
 function wallAtCam(rows, cx, cy, cz) {
   let hit = 0;
   for (const row of rows) { const L = wallS.get(row.b); if (!L) continue;
-    for (const q of L) { if (q.end) continue; const age = time - q.t, u = age / FX.wall.life, out = FX.wall.out * age * (.6 + q.k * .6);
+    for (const q of L) { if (q.end) continue; const age = Math.max(0, time - q.t), u = age / FX.wall.life, out = FX.wall.out * age * (.6 + q.k * .6);
       const px = q.x + q.ox * (out + .5), py = q.y + q.oy * (out + .5), h = FX.wall.h * q.k * Math.min(1, age / .12) * (1 - u * u);
       const d = Math.hypot(cx - px, cz - py); if (d < 1.4 && cy < h + .3) hit = Math.max(hit, q.k * (1 - u) * (1 - d / 1.4)); } }
   return hit;
@@ -926,6 +927,7 @@ function drawWakes(arrs) {
   for (const arr of arrs) {
     for (let i = 1; i < arr.length; i++) {
       const p = arr[i - 1], q = arr[i], ap = time - p.t, aq = time - q.t;
+      if (ap < -.02 || aq < -.02) continue;   // d452: trail points from the future after a replay seek back
       if (aq > 3 || ap > 3.1) continue;
       const vf = Math.min(1, q.v / 10), A = x => Math.max(0, 1 - x / 3) * vf;
       quad(p.x, p.y, q.x, q.y, .3 + ap * .3, .3 + aq * .3, .85, .95, .95, .26 * A(ap), .26 * A(aq));   // white core
@@ -1000,6 +1002,7 @@ function drawWakesReal(arrs) {
   for (const arr of arrs) {
     for (let i = 1; i < arr.length; i++) {
       const p = arr[i - 1], q = arr[i], ap = time - p.t, aq = time - q.t;
+      if (ap < -.02 || aq < -.02) continue;   // d452: trail points from the future after a replay seek back
       if (Math.hypot(q.x - p.x, q.y - p.y) > 4) continue;   // (a jump: a restart, a replay seek)
       const kp = wakeK(p, ap), kq = wakeK(q, aq), vf = Math.min(1, q.v / 12);
       const fo = a => Math.pow(Math.max(0, 1 - a / WREAL.foamLife), 1.3) * vf;
@@ -1106,7 +1109,7 @@ function actorFor(row) {
   let a = actors.get(key);
   if (!a) { a = set.create({ lane, sex, heightCm: 165 }); scene.add(a.root); actors.set(key, a); }
   if (a.setSuit) a.setSuit(row.racerId || row.name || row.no);   // d369: the inner suit's colours follow the racer (as in the replay)
-  if (a.setLivery) a.setLivery(liveryId(), row.name);   // d384: the chosen / fixed paint (core.js LIVERY); d376: the venue's paint sheet (hfgp3d/liveries, same files as the replay), surname mark from the name
+  if (a.setLivery) a.setLivery(boatLiveryOf(row), row.name);   // d384: the chosen / fixed paint (core.js LIVERY); d376: the venue's paint sheet (hfgp3d/liveries, same files as the replay), surname mark from the name
   a.heightCm = lim(body.height || (sex === 'f' ? 157 : 165), 140, 200);
   a.low = a.heightCm <= SETSU.body.small.max ? 1 : 0;   // d403 (まえ): 羽美 lies right down behind the cowl; d406: by height (小柄), not by name
   if (a.setHelmet) a.setHelmet(helmetIdOf(row));   // d411 (まえ: 羽美がレースに出る時は自動で羽美のヘルメット): official design by the rider (data.js NAMED helmet), others white

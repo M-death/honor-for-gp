@@ -361,7 +361,7 @@ function bgmConfig() {
   try { fetch('bgm/bgm.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j || !j.tracks) return;
     const tr = {};
-    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal']) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' }; }
+    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal', 'champ', 'champRp']) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' || k === 'champ' || k === 'champRp' }; }
     BGM.tr = tr; BGM.enabled = !!j.enabled; BGM.free = !!j.free; show(BGM.enabled);
   }).catch(() => {}); } catch (e) {}
 }
@@ -371,7 +371,8 @@ function bgmLoad(key) {
   if (!snd.ctx || !BGM.tr[key] || bgm.buf[key] || bgm.loading[key]) return;
   bgm.loading[key] = fetch(BGM.tr[key].file).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(ab => new Promise((ok, ng) => { const p = snd.ctx.decodeAudioData(ab, ok, ng); if (p && p.then) p.then(ok, ng); }))
-    .then(b => { const L = BGM.tr[key] && BGM.tr[key].loop; if (L && L[1] > b.duration) L[1] = b.duration; bgm.buf[key] = b; })   // loop [0, 9999] = the whole file.catch(() => {}).finally(() => { bgm.loading[key] = null; });
+    .then(b => { const L = BGM.tr[key] && BGM.tr[key].loop; if (L && L[1] > b.duration) L[1] = b.duration; bgm.buf[key] = b; })   // loop [0, 9999] = the whole file
+    .catch(() => {}).finally(() => { bgm.loading[key] = null; });   // d449: this line had slipped into the comment above, so a dropped track never loaded again
 }
 function bgmPos(c) {   // where the playing track is now (seconds into the file)
   let p = c.off + (snd.ctx.currentTime - c.t0) * (c.rate || 1);
@@ -405,7 +406,10 @@ const BGM_MENU = ['start', 'pmenu', 'setsu', 'setsuNewBox', 'waku', 'manualBox',
 const bgmShown = id => $(id) && !$(id).hidden;
 // what should be playing now: { key, pos (synced tracks only) } or null
 function bgmWant() {
-  if (!BGM.enabled || !bgm.on || !snd.on || !snd.ctx || document.hidden) return null;
+  if (!bgm.on || !snd.on || !snd.ctx || document.hidden) return null;
+  { const cm = typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.music ? CHAMP_SCREEN.music() : undefined;   // d449: the 優勝 ceremony has its own tracks (even where the game's BGM is off)
+    if (cm !== undefined) return cm && BGM.tr[cm.key] ? cm : null; }
+  if (!BGM.enabled) return null;
   // d366 (体験版 BGM, まえ): title screen, then 羽美's tutorial + 足合わせ (incl. her show lap) have their own tracks
   if (BGM.tr.title && bgmShown('titleScr')) return { key: 'title' };
   if (BGM.tr.tut && ((typeof TUT !== 'undefined' && TUT.on) || (typeof ASHI !== 'undefined' && ASHI.on))) return { key: 'tut' };
@@ -471,7 +475,7 @@ function updateBgm() {
     return;
   }
   // kept on the game's clock; when spectating faster than real time only big slips are put right
-  const thr = playerActive() || simSpeed === 1 ? BGM.sync : 3;
+  const thr = (fleet && playerActive()) || simSpeed === 1 ? BGM.sync : 3;
   if (!cur || cur.key !== w.key) bgmStart(w.key, w.pos, cur && cur.key === 'goal' ? 0.05 : 0.3);
   else if (Math.abs(bgmPos(cur) - (BGM.tr[w.key].loop && w.pos >= BGM.tr[w.key].loop[1] ? BGM.tr[w.key].loop[0] + (w.pos - BGM.tr[w.key].loop[0]) % (BGM.tr[w.key].loop[1] - BGM.tr[w.key].loop[0]) : w.pos)) > thr) bgmStart(w.key, w.pos, 0.08);
 }
@@ -922,7 +926,7 @@ const PAD_MENU = { repeat0: 0.38, repeat: 0.14, stick: 0.55, scroll: 700 };
 const padNav = { surf: null, el: null, held: 0, t: 0 };
 function padMenuSurface() {
   let best = null, bz = -1;
-  for (const el of document.querySelectorAll('.overlay, #labSetup, #labRun, #rpChip')) {
+  for (const el of document.querySelectorAll('.overlay, #labSetup, #labRun, #rpChip, #gpDraw3d, #champScr')) {
     if (el.hidden || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
     const z = +getComputedStyle(el).zIndex || 0;
     if (z >= bz) { bz = z; best = el; }

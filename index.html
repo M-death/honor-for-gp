@@ -427,6 +427,7 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
       <p id="pmKeys" class="menu-help">PC：W/S＝スロットル　A/D＝舵　矢印＝体重移動／コントローラ：トリガー＝スロットル　右スティック＝舵　左スティック＝体重移動</p>
     </div>
     <button class="btn big gp-btn" id="pmGP" data-play hidden><span class="gp-t">GRAND PRIX</span><small>期間限定・賞金上位18人の頂上決戦</small></button>
+    <button class="btn" id="pmChampPv" hidden>優勝セレモニー試写（開発用）</button>
     <div class="menu-main">
       <button class="btn big" id="pmTut" data-play><svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/><path d="M17 4l2-1.5M19 7.5h2.5"/></svg>チュートリアル<small>羽美と走って操作を覚える</small></button>
       <button class="btn big" id="pmTA" data-play><svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></svg>タイムアタック<small>1艇・3周・級判定</small></button>
@@ -483,7 +484,7 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
     <p id="setsuNewP">前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。</p>
     <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
       <label>選手名 <input id="setsuName" maxlength="12" value="あなた"></label>
-      <label id="setsuGradeL">大会 <select id="setsuGrade"><option value="ippan" selected>一般戦（A1〜B2の48人）</option><option value="sg">SG（全員A1・トップクラス10人、初日12Rにドリーム戦）</option></select></label>
+      <label id="setsuGradeL">大会 <select id="setsuGrade"><option value="ippan" selected>一般戦（A1〜B2の48人）</option><option value="sg">SG（全員A1・トップクラス10人、初日12Rにドリーム戦）</option><option value="gps">GPシリーズ（大村・A1トップ以上、3日目からトライアル1st敗退組が合流）</option></select></label>
       <label id="setsuGpRankL" hidden>賞金順位 <select id="setsuGpRank"><option value="1">1位（トライアル2ndから）</option><option value="2">2位（トライアル2ndから）</option><option value="3">3位（トライアル2ndから）</option><option value="4">4位（トライアル2ndから）</option><option value="5">5位（トライアル2ndから）</option><option value="6">6位（トライアル2ndから）</option><option value="7">7位（トライアル1stから）</option><option value="8">8位（トライアル1stから）</option><option value="9">9位（トライアル1stから）</option><option value="10" selected>10位（トライアル1stから）</option><option value="11">11位（トライアル1stから）</option><option value="12">12位（トライアル1stから）</option><option value="13">13位（トライアル1stから）</option><option value="14">14位（トライアル1stから）</option><option value="15">15位（トライアル1stから）</option><option value="16">16位（トライアル1stから）</option><option value="17">17位（トライアル1stから）</option></select>（18位は宇城 速水）</label>
       <label>級 <select id="setsuCls"><option value="TOP">A1★（トップクラス）</option><option>A1</option><option>A2</option><option selected>B1</option><option>B2</option></select>（おまかせ時の強さ）</label>
       <label>性別 <select id="setsuSex"><option value="m" selected>男子（最低体重52kg）</option><option value="f">女子（最低体重47kg）</option></select> 体重 <input id="setsuWt" type="number" min="44" max="62" step="0.5" value="53" style="width:64px">kg 身長 <input id="setsuHt" type="number" min="145" max="185" step="1" value="165" style="width:64px">cm</label>

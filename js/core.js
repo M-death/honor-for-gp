@@ -11,7 +11,7 @@ let VR = null;   // 動画用ログ (vlog.js) — null until it loads
 const D2R = Math.PI / 180;
 const $ = id => document.getElementById(id);
 // 版: shown on the start screen and written into the logs. Bump it with every update (dNNN).
-const GAME_VER = 'd440';
+const GAME_VER = 'd455';
 if ($('verTag')) $('verTag').textContent = GAME_VER;
 const cv = $('cv'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
@@ -56,7 +56,8 @@ const VENUES_GEO = {
   // d421 大村 (まえ 2026-12-02: 次の会場、今年のGPに間に合わせる。水面図はまえ提供 game/notes/venue_omura/omura_water_2026-12-02.png).
   // 実名は出さない — 表示名は架空「長崎競艇場」（まえ 2026-12-02）。先行リプレイ動画のため名前は伏せて「？？？競艇場」（まえ 2026-12-02: 見た目だけでどこか考えてもらう）— 公開時に name を realName に戻す。id 'omura' は中の名前（TA記録・リプレイの場ID）。
   // 開発中は VENUE_DEV（ネット上の公開版・体験版では選べない）。マーク間300m、大時計はスタンド側の中央。
-  omura: { id: 'omura', name: '？？？競艇場', realName: '長崎競艇場', courseVersion: 3, taSuffix: '.omura',
+  omura: { id: 'omura', name: '尾村競艇場', realName: '尾村競艇場', en: 'O-MURA',   // d451 (まえ 2026-12-14: 名前を決めた 尾村競艇場（O-MURA）)
+    courseVersion: 3, taSuffix: '.omura',
     stand: [[-150, 71], [0, 58], [150, 48]],   // スタンド側: 2M 71 m / 中央 58 m / 1M 48 m
     back: [[-150, 70], [0, 84], [150, 103]],   // 対岸側:   2M 70 m / 中央 84 m / 1M 103 m（1M 側が広い）
     behind1: 106, behind2: 104,                // 1M の後ろ 106 m / 2M の後ろ 104 m
@@ -100,7 +101,7 @@ let VENUE = VENUES_GEO.standard;
 // official paint sheets shipped in the build (hfgp3d/liveries/<id>, hfgp-livery-v1), chosen by id. '' = the venue's own. The trial sets
 // LIVERY.fix (one id per venue, no choice). The id goes into the replay log (header.replayDesign.boat) so the replay paints the same.
 const LIVERY = { key: 'honorGP.livery', pick: '', fix: null,
-  list: { naniwa: 'なにわカラー', naniwa_cat: 'なにわカラー（キャラ模様）', practice: '練習場カラー' },
+  list: { naniwa: 'なにわカラー', naniwa_cat: 'なにわカラー（キャラ模様）', practice: '練習場カラー', omura_gp_gold: '尾村GP 金', omura_gp_silver: '尾村GP 銀' },
   def: { suminoe: 'naniwa', standard: 'practice', omura: 'practice' } };
 try { LIVERY.pick = localStorage.getItem(LIVERY.key) || ''; } catch (e) {}
 function liveryId(venueId = VENUE.id) {
@@ -141,6 +142,8 @@ const toSlit = p => slitXAt(p.y) - p.x;                 // m still to run to the
 const laneYAt = (yAtSlit, x) => yAtSlit - VENUE.slitK * x;
 const START_GATE = {x:0,side:1,k:0};   // (k follows the venue: setVenue)
 // d411: a rider's official helmet design ID (data.js NAMED[].helmet; 3D play3d + replay log entries[].helmet), null = plain white
+// d452 (まえ 2026-12-14: グランプリで金・銀): a boat's own paint (GP組 gold / シリーズ silver) wins over the venue's / chosen one
+const boatLiveryOf = r => (r && r.boatLivery && LIVERY.list[r.boatLivery]) ? r.boatLivery : liveryId();
 const helmetIdOf = r => (r && (r.helmet || (r.named && r.named.helmet))) || null;   // d415: replay rows carry the log's entries[].helmet
 const laneA = () => -Math.atan(VENUE.slitK);   // the heading square to the start line
 // 水面の距離標識 (m before the start line) and their colours: 200/150 for the dash 起こし, 100 for the slow, 45–5 for the last touch

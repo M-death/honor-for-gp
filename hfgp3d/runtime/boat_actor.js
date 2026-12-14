@@ -16,11 +16,11 @@ export const LANE_COLORS=['#eeeeee','#20242a','#d73533','#2867bd','#e6c128','#20
    clear coat or matte, marks (lane number, surname, fixed text) are drawn per boat into a transparent sheet laid on top.
    The venue picks the sheet (not a setting): なにわ = liveries/naniwa, 練習場 = liveries/practice. 'lane' = no sheet, the
    whole hull in the lane colour (2D view sprites, ghosts take their tint the same way). */
-export const LIVERY_DIRS={naniwa:'liveries/naniwa/',naniwa_cat:'liveries/naniwa_cat/',practice:'liveries/practice/'};   // d384: + naniwa_cat (replay side, trial period only)
+export const LIVERY_DIRS={naniwa:'liveries/naniwa/',naniwa_cat:'liveries/naniwa_cat/',practice:'liveries/practice/',omura_gp_gold:'liveries/omura_gp_gold/',omura_gp_silver:'liveries/omura_gp_silver/'};   // d452 (まえ 2026-12-14): 尾村GPの金・銀   // d384: + naniwa_cat (replay side, trial period only)
 const LANE_TEXT=['#111111','#f2f2ee','#f2f2ee','#f2f2ee','#111111','#f2f2ee'];
 // d411 (まえ: 羽美がレースに出る時は自動で羽美のヘルメット): official helmet packs bundled in hfgp3d/helmets/<ID>/ (same ID as the
 // replay's 09_designs/helmets/<ID>/). Only these IDs; no user images. [a-z0-9_]
-export const HELMET_IDS=['umi'];
+export const HELMET_IDS=['umi','hayami_shoki'];   // d444: 速水 (GP)
 let helmBlank=null;
 export function contrastColor(hex){   // spec 3: the lane colour's hue turned 180° (HLS); greys / white / black → near black / white
  const c=new THREE.Color(hex),hsl={};c.getHSL(hsl,THREE.SRGBColorSpace);const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
@@ -33,6 +33,7 @@ export function contrastColor(hex){   // spec 3: the lane colour's hue turned 18
 export function surnameOf(name){name=String(name??'').trim();if(!name)return'';for(const sep of [' ','　'])if(name.includes(sep))return name.split(sep)[0].slice(0,5);return name.slice(0,4);}
 const LIV_FONT='"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","YuGothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif';
 const livLoads=new Map();
+const LIV_SURNAME=false;   // d454: no racer names on the boats (game + replay)
 async function loadLivery(base,name,tier){
  const key=tier+'|'+name;if(livLoads.has(key))return livLoads.get(key);
  const p=(async()=>{
@@ -45,7 +46,7 @@ async function loadLivery(base,name,tier){
    if(s<im.naturalWidth){const c=document.createElement('canvas');c.width=c.height=s;c.getContext('2d').drawImage(im,0,0,s,s);t=new THREE.CanvasTexture(c);}else{t=new THREE.Texture(im);t.needsUpdate=true;}
    t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;t.anisotropy=4;return t;};
   const pc=tier==='pc1080ti',I=j.images||{};
-  const [b,l,g]=await Promise.all([img(I.base),I.lane?img(I.lane):null,I.gloss&&pc?img(I.gloss):null]);
+  const [b,l,g]=await Promise.all([img(!pc&&I.base_light?I.base_light:I.base),   /* d452: phones read the 2048 sheet when there is one */I.lane?img(I.lane):null,I.gloss&&pc?img(I.gloss):null]);
   return {json:j,base:tex(b,pc?4096:2048,true),lane:l?tex(l,pc?2048:1024,false):null,gloss:g?tex(g,2048,false):null};
  })();
  livLoads.set(key,p);p.catch(e=>{console.warn('[livery]',e.message);livLoads.delete(key);});return p;
@@ -91,6 +92,7 @@ function drawMarks(c,j,B,lane,name){
  const L=B.ymax-B.ymin,H=B.zmax-B.zmin,W=2*B.half,laneHex=LANE_COLORS[lane-1];
  const col=r=>r==='lane'?laneHex:r==='contrast'?contrastColor(laneHex):r==='laneText'?LANE_TEXT[lane-1]:r;
  for(const mk of j.marks||[]){
+  if(mk.type==='surname'&&!LIV_SURNAME)continue;   // d454 (まえ 2026-12-14: ボートに名前はやめよう、ダサい)
   const text=mk.type==='number'?String(lane):mk.type==='surname'?surnameOf(name):String(mk.text||'');if(!text)continue;
   const T=mk.panel==='T',v0=mk.panel==='S'?0:mk.panel==='P'?.25:.5,vh=T?.5:.25;
   const sx=N/L,sy=vh*N/(T?W:H),hm=mk.height*(T?W:H);   // px per metre along / across, the letters' height (m)

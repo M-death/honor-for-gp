@@ -246,7 +246,9 @@ function recDirect(T) {
   let D = REC.dir || (REC.dir = { key: '', until: -1e9, i: 0, lastT: T });
   if (Math.abs(T - (D.lastT ?? T)) > 1) { const k = D.key; D = REC.dir = { key: k, until: -1e9, i: 0, lastT: T }; }   // d416: a jump (the replay's seek bar) — plan again from here
   D.lastT = T;
-  const live = P.rows.filter(r => !r.gone && !r.out), rank = (fleet.rank || live).filter(r => !r.gone && !r.out), lead = rank[0] || live[0] || P.rows[0];
+  const live = P.rows.filter(r => !r.gone && !r.out), rank = (fleet.rank || live).filter(r => !r.gone && !r.out);
+  let lead = rank[0] || live[0] || P.rows[0];
+  if (REC.hero) { const h = live.find(r => r.no === REC.hero); if (h) lead = h; }   // d449: the 優勝 replay — every shot that follows the leader follows the winner
   if (!lead) return;
   // the six helmets, 1 s each from −20 s (only while they wait; a log that starts later just shows fewer)
   const order = P.rows.slice().sort((a, b) => a.no - b.no), hi = Math.floor((T - DIRECT.from) / DIRECT.helmet);
@@ -264,7 +266,7 @@ function recDirect(T) {
   { const nx = P.rows.length > 1 ? portPlan(P).find(x => x.t0 > T) : null; if (nx && nx.t0 - T < 2.5 && D.key && !D.key.startsWith('free:')) return; }   // d417: hold the shot when a special camera comes within 2.5 s
   const kind = DIRECT.cycle[D.i++ % DIRECT.cycle.length], [view, who] = kind.split(':');
   let no = lead.no;
-  if (who === 'battle' && rank.length > 2) { const a = rank[1].b, b = rank[2].b; if (Math.hypot(a.x - b.x, a.y - b.y) < DIRECT.battle) no = rank[1].no; }
+  if (who === 'battle' && !REC.hero && rank.length > 2) { const a = rank[1].b, b = rank[2].b; if (Math.hypot(a.x - b.x, a.y - b.y) < DIRECT.battle) no = rank[1].no; }
   D.until = T + DIRECT.cut; D.key = ''; recShot(view, no);
 }
 // the name card of the helmet close-ups: lane colour, number, name, class
