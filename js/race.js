@@ -3227,6 +3227,7 @@ function startFixedRace(rows, no, opts = {}) {
   if (runLog) runLogEnd('途中でやり直し');
   if (opts.setsu) { const sv = setsu && setsu.venue && VENUES_GEO[setsu.venue] ? setsu.venue : 'standard'; if (VENUE.id !== sv) setVenue(sv, false); swellReset(); }
   waterEnv = opts.env || wxForced() || randomWaterEnv();
+  if (opts.setsu) for (const r of rows) r.player = r.no === no;   // d456: 節間 rows don't mark the player (startEntry did it in makeEntryFleet)
   if (VR) VR.begin(opts.setsu ? 'setsu' : 'race');
   fleet = freshFleet(setupFleet(rows, RACE_MODE.fixedLead));
   fleet.setsu = opts.setsu || null;
