@@ -155,7 +155,8 @@ table.race.st tr.me td{background:rgba(255,180,46,.14)}
 .toast[data-kind="warn"] #tBig{color:var(--warn)}
 .toast[data-kind="bad"] #tBig{color:var(--bad)}
 @keyframes pop{0%{opacity:0;transform:translateX(-50%) scale(.9)}10%{opacity:1;transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.toast.show{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.toast.show{animation:popFade 1.9s linear forwards}}
+@keyframes popFade{0%{opacity:0}6%{opacity:1}78%{opacity:1}100%{opacity:0}}
 
 .note{position:fixed;z-index:4;top:calc(64px + var(--st));white-space:pre-line;cursor:pointer;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 340px));min-width:220px;background:var(--hud);border:1px solid var(--warn);border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.55;pointer-events:auto}
 
@@ -275,7 +276,8 @@ body.lab-running>#phoneSteerReadout{display:none!important}
 .jk{position:fixed;z-index:4;left:50%;top:calc(min(19vh,78px) + 34px + var(--st));transform:translateX(-50%);max-width:min(640px,calc(100% - 32px));padding:6px 14px;border-radius:8px;background:rgba(5,24,31,.82);border-left:4px solid var(--lever);color:var(--fg);font-weight:700;font-size:15px;line-height:1.4;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0}
 .jk.run{animation:jkRun 3.2s ease-out forwards}
 @keyframes jkRun{0%{opacity:0;transform:translateX(-30%)}8%{opacity:1;transform:translateX(-50%)}85%{opacity:1;transform:translateX(-50%)}100%{opacity:0;transform:translateX(-50%)}}
-@media (prefers-reduced-motion:reduce){.jk.run{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.jk.run{animation:jkFade 3.2s linear forwards}}
+@keyframes jkFade{0%{opacity:0}5%{opacity:1}85%{opacity:1}100%{opacity:0}}
 body.lab-running>#jk{display:none!important}
 #cutin{position:fixed;left:0;right:0;top:34%;z-index:60;pointer-events:none;display:flex;justify-content:center;opacity:0}
 #cutin.show{animation:cutin 1.1s ease-out forwards}

@@ -331,7 +331,7 @@ VR = (() => {
         dq: !!r.dq, out: r.out || null, flying: !!r.flying, relegated: !!r.relegated, fouls: r.fouls || 0, finished: r.fin != null && !r.skipped };
     });
     return { mode: R.mode, order: rows, kimarite: f.order[0] ? kimarite() : null, locked: !!f.locked, caution: !!f.caution,
-      photo: P.map(p => ({ place: p.place, a: p.a.no, b: p.b.no, dt: p.dt, tie: p.tie })), winnerTime: f.order[0] && !f.order[0].skipped ? f.order[0].fin - zr : null };
+      photo: P.map(p => ({ place: p.place, a: p.a.no, b: p.b.no, dt: p.dt, tie: p.tie })), winnerTime: f.order[0] && !f.order[0].skipped ? f.order[0].fin - zr : null, judge: f.judge && f.judge.length ? f.judge : null };   // d474 審判からのお知らせ
   }
   // the end of the 5 s when the race stopped moving before it was over (the solo result pauses the game):
   // a controlled coast from the last real state — the lever shut, the hull running down — marked as such

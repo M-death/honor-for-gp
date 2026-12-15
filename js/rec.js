@@ -57,7 +57,7 @@ async function recStart(view, no, msgEl) {
   if (REC.url) { URL.revokeObjectURL(REC.url); REC.url = null; }
   initAudio();
   msg('準備中…');
-  REC.on = true; REC.cancel = false; REC.view = view; REC.no = no;
+  REC.on = true; REC.cancel = false; REC.view = view; REC.no = no; REC.epi = null;
   await rpvFromRecorder(msgEl);
   if (!RPV.on) { REC.on = false; msg('このレースのリプレイは用意できませんでした'); return; }
   const P = REC.P = RPV.P;
@@ -125,7 +125,7 @@ function recIndicator(on) {
 }
 // every frame: copy the screen in and draw the HUD (called after the 2D draw / the 3D render)
 function recCompose() {
-  if (!REC.on || !REC.cv || !RPV.on) return;
+  if (!REC.on || !REC.cv || !RPV.on || REC.epi) return;
   const g = REC.g, W = REC.W, H = REC.H, V = window.View3D, three = V && !V.error && V.mode !== '2d';
   const src = three ? [$('cv3d'), $('lens3d'), $('flare3d')] : [$('cv')];
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
@@ -137,8 +137,83 @@ function recCompose() {
   recHud(g, W, H);
   if (REC.mr && REC.mr.state === 'recording') {
     const P = REC.P, el = $('recT'); if (el) el.textContent = `録画中 ${fmtClock(RPV.t - Math.max(P.t0, -REC.pre))} / ${fmtClock(P.t1 - Math.max(P.t0, -REC.pre))}`;
-    if (RPV.t >= P.t1 - 1e-6 || (!RPV.play && !REC.holding)) setTimeout(() => { if (REC.mr && REC.mr.state === 'recording') REC.mr.stop(); }, 1000 / 60);   // d413: one more frame, then stop (the replay app ends at the last log frame + 1/fps)
+    if (RPV.t >= P.t1 - 1e-6) setTimeout(recEpiStart, 1000 / 60);   // d474: one more frame, then the result card (and 審判からのお知らせ) before it stops
+    else if (!RPV.play && !REC.holding) setTimeout(() => { if (REC.mr && REC.mr.state === 'recording') REC.mr.stop(); }, 1000 / 60);   // d413
   }
+}
+/* d474 (まえ 2026-12-15: 結果画面と審判の告知も動画に、勝ったと思ったら減点がわらえる): after the last log frame the picture
+   holds and darkens, the result card comes up, and when the log's results carry 審判からのお知らせ (results.judge) the red
+   notice slams in a moment later with a buzzer. Then the recording stops. */
+const REC_EPI = { fade: .45, card: .25, judgeAt: 1.9, judgeHold: 3.8, plain: 3.4, buzz: { f: 150, dur: .38, gain: .22 } };
+function recEpiStart() {
+  if (REC.epi || !REC.mr || REC.mr.state !== 'recording') return;
+  const sn = document.createElement('canvas'); sn.width = REC.W; sn.height = REC.H; sn.getContext('2d').drawImage(REC.cv, 0, 0);
+  const res = (REC.P && REC.P.d && REC.P.d.results) || {}, J = !REC.P.solo && Array.isArray(res.judge) ? res.judge : [];
+  REC.epi = { t0: performance.now(), snap: sn, J, dur: REC.P.solo ? 0 : J.length ? REC_EPI.judgeAt + REC_EPI.judgeHold : REC_EPI.plain, buzzed: false };
+  RPV.play = false;
+  if (!REC.epi.dur) { REC.mr.stop(); return; }
+  const tick = () => {
+    if (!REC.epi || !REC.mr || REC.mr.state !== 'recording') return;
+    recEpiDraw();
+    if ((performance.now() - REC.epi.t0) / 1000 >= REC.epi.dur) { REC.mr.stop(); return; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function recBuzz() {
+  const c = snd.ctx, out = snd.comp || snd.master; if (!c || !out) return;
+  try { const B = REC_EPI.buzz, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = B.f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(B.gain, t + .01); g.gain.setValueAtTime(B.gain, t + B.dur - .05); g.gain.linearRampToValueAtTime(0, t + B.dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + B.dur + .02); } catch (e) {}
+}
+function recEpiDraw() {
+  const E = REC.epi, g = REC.g, W = REC.W, H = REC.H, u = Math.min(W, H) / 720, e = (performance.now() - E.t0) / 1000;
+  const P = REC.P, d = P.d, Hh = d.header || {}, race = Hh.race || {}, res = d.results || {}, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  g.globalAlpha = 1; g.drawImage(E.snap, 0, 0);
+  g.fillStyle = `rgba(4,10,16,${.74 * cl(e / REC_EPI.fade, 0, 1)})`; g.fillRect(0, 0, W, H);
+  const a = cl((e - REC_EPI.card) / .35, 0, 1); if (a <= 0) return;
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); };
+  const order = (res.order || []).slice(0, 6), J = E.J, rowH = 34 * u, cw = Math.min(W - 40 * u, 720 * u);
+  const jH = J.length ? 46 * u + J.length * 36 * u : 0, ch = 104 * u + order.length * rowH + (jH ? jH + 14 * u : 0) + 14 * u;
+  const cx = (W - cw) / 2, cy = (H - ch) / 2 + (1 - a) * 18 * u;
+  g.globalAlpha = a; g.fillStyle = 'rgba(10,20,30,.94)'; rr(cx, cy, cw, ch, 14 * u); g.fill(); g.strokeStyle = 'rgba(120,160,180,.35)'; g.lineWidth = 1.5 * u; g.stroke();
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  const title = Hh.mode === 'setsu' || Hh.setsu ? `${race.dayLabel || ''} ${race.raceNo ? race.raceNo + 'R' : ''} ${race.title || ''}`.replace(/\s+/g, ' ').trim() || '節間' : race.title || (Hh.mode === 'demo' ? '6艇デモ' : '6艇レース');
+  g.fillStyle = '#ffb02e'; g.font = `700 ${14 * u}px system-ui,sans-serif`; g.fillText('レース結果', cx + 22 * u, cy + 24 * u);
+  g.fillStyle = '#fff'; g.font = `800 ${26 * u}px system-ui,sans-serif`; g.fillText(title, cx + 22 * u, cy + 52 * u);
+  g.fillStyle = '#cfe3ea'; g.font = `500 ${15 * u}px system-ui,sans-serif`;
+  g.fillText(`${res.kimarite ? '決まり手：' + res.kimarite : ''}${res.winnerTime != null ? '　1着タイム ' + fmtRT(res.winnerTime) : ''}`, cx + 22 * u, cy + 82 * u);
+  let y = cy + 104 * u;
+  order.forEach((o, i) => {
+    const r = P.rows.find(q => q.no === o.no) || {}, me = o.no === P.playerNo, yy = y + i * rowH;
+    if (me) { g.fillStyle = 'rgba(255,200,80,.14)'; g.fillRect(cx + 12 * u, yy, cw - 24 * u, rowH - 2 * u); }
+    g.fillStyle = '#fff'; g.font = `800 ${19 * u}px system-ui,sans-serif`; g.textAlign = 'center'; g.fillText(o.place, cx + 40 * u, yy + rowH / 2);
+    const col = r.col || ['#888', '#fff']; g.fillStyle = col[0]; g.fillRect(cx + 62 * u, yy + 4 * u, 30 * u, rowH - 10 * u);
+    g.fillStyle = col[1]; g.font = `800 ${17 * u}px system-ui,sans-serif`; g.fillText(o.no, cx + 77 * u, yy + rowH / 2 - u); g.textAlign = 'left';
+    g.fillStyle = '#fff'; g.font = `${me ? 800 : 600} ${17 * u}px system-ui,sans-serif`; g.fillText(`${me ? '★' : ''}${r.name || o.no + '号艇'}`, cx + 106 * u, yy + rowH / 2);
+    g.textAlign = 'right'; g.fillStyle = '#cfe3ea'; g.font = `600 ${16 * u}px system-ui,sans-serif`; g.fillText(o.finishT != null ? fmtRT(o.finishT) : '', cx + cw - 24 * u, yy + rowH / 2); g.textAlign = 'left';
+  });
+  if (J.length && e >= REC_EPI.judgeAt) {
+    if (!E.buzzed) { E.buzzed = true; recBuzz(); }
+    const k = e - REC_EPI.judgeAt, sc = 1 + .55 * Math.max(0, 1 - k / .16), sh = k < .4 ? Math.sin(k * 90) * (1 - k / .4) * 7 * u : 0;
+    const jx = cx + 14 * u, jy = y + order.length * rowH + 10 * u, jw = cw - 28 * u;
+    g.save(); g.translate(jx + jw / 2 + sh, jy + jH / 2); g.scale(sc, sc); g.translate(-(jx + jw / 2), -(jy + jH / 2));
+    g.globalAlpha = a * cl(k / .08, 0, 1);
+    g.fillStyle = 'rgba(120,0,0,.88)'; rr(jx, jy, jw, jH, 10 * u); g.fill(); g.strokeStyle = '#ff5a5a'; g.lineWidth = 3 * u; g.stroke();
+    g.fillStyle = '#ff8080'; g.font = `800 ${17 * u}px system-ui,sans-serif`; g.fillText('審判からのお知らせ', jx + 16 * u, jy + 24 * u);
+    J.forEach((j, i) => {
+      const yy = jy + 46 * u + i * 36 * u + 14 * u, r = P.rows.find(q => q.no === j.no) || {}, col = r.col || ['#888', '#fff'];
+      g.fillStyle = '#ff6b6b'; g.font = `800 ${18 * u}px system-ui,sans-serif`; g.fillText(j.kind, jx + 16 * u, yy); let x = jx + 16 * u + g.measureText(j.kind).width + 12 * u;
+      g.fillStyle = col[0]; g.fillRect(x, yy - 13 * u, 24 * u, 26 * u); g.fillStyle = col[1]; g.textAlign = 'center'; g.font = `800 ${16 * u}px system-ui,sans-serif`; g.fillText(j.no, x + 12 * u, yy); g.textAlign = 'left'; x += 34 * u;
+      const pts = j.pts || ''; g.font = `800 ${20 * u}px system-ui,sans-serif`; const pw = g.measureText(pts).width;
+      g.fillStyle = '#fff'; let txt = `${j.name || ''}　${j.why || ''}`, f = 17; g.font = `700 ${f * u}px system-ui,sans-serif`;
+      while (f > 11 && g.measureText(txt).width > jx + jw - 24 * u - pw - x) { f--; g.font = `700 ${f * u}px system-ui,sans-serif`; }
+      g.fillText(txt, x, yy);
+      if (pts) { g.textAlign = 'right'; g.fillStyle = '#ffd24a'; g.font = `800 ${20 * u}px system-ui,sans-serif`; g.fillText(pts, jx + jw - 16 * u, yy); g.textAlign = 'left'; }
+    });
+    g.restore();
+  }
+  g.globalAlpha = 1;
 }
 const fmtClock = s => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
 function recHud(g, W, H) {
@@ -194,7 +269,7 @@ function recDone() {
 }
 function recEnd(early) {
   recTapAudio(false); window.REC_TALL = false; if (window.View3D) { View3D.frameAspect = null; View3D.frameH = 0; View3D.shot = null; } REC.dir = null;
-  REC.on = false; REC.mr = null; REC.chunks = []; REC.P = null; REC.holding = false;
+  REC.on = false; REC.mr = null; REC.chunks = []; REC.P = null; REC.holding = false; REC.epi = null;
   document.body.classList.remove('rpvrec'); recIndicator(false);
   if (RPV.on) { for (const r of RPV.P.rows) r.player = false; rpvClose(); }
   if (early && REC.ui) { const m = REC.ui.querySelector('#recMsg'); if (m && /準備/.test(m.textContent)) m.textContent = REC.cancel ? '録画を中止しました' : ''; }

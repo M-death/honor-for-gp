@@ -3776,6 +3776,7 @@ function resJudgeShow(f, st) {
     if (r.late) rows.push(['出遅れ', r, `ST ${fmtST(r.st)}　返還欠場`, st ? '賞典除外' : '']);
   }
   rows.sort((a, b) => a[1].no - b[1].no);
+  f.judge = rows.map(([k, r, why, p]) => ({ kind: k, no: r.no, name: nm(r), why, pts: p, player: !!r.player }));   // d474: kept for the log (results.judge) → the replay video's last card
   el.hidden = !rows.length;
   el.style.cssText = 'margin:6px 0 8px;padding:8px 12px;border:2px solid #ff5a5a;border-radius:8px;background:rgba(120,0,0,.35);text-align:left';
   el.innerHTML = rows.length ? `<div style="font-weight:800;color:#ff8080;letter-spacing:.1em;margin-bottom:4px">審判からのお知らせ</div>` + rows.map(([k, r, why, p]) =>

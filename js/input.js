@@ -680,7 +680,16 @@ function closeMenu() { $('pmenu').hidden = true; paused = false; last = performa
 function openWaku(kind) { practiceKind = kind; $('wakuNote').textContent = WAKU_NOTE[kind]; $('pmenu').hidden = true; paused = true; $('waku').hidden = false; }
 function soloRestart() { soloKind === 'tenji' ? beginTenji() : soloKind === 'ta' ? beginTA() : beginStart(); }
 // 練習をやり直す (settings / controller X): start the practice in progress again from the beginning
+// d474: the pop-ups of the last run (トースト・実況・イケるっ) go when a run is redone or another mode starts
+function popsClear() { for (const [id, c] of [['toast', 'show'], ['cutin', 'show']]) { const el = $(id); if (el) el.classList.remove(c); }
+  for (const el of document.querySelectorAll('.jk.run')) { el.classList.remove('run'); el.hidden = true; }
+  if (typeof jk !== 'undefined' && jk) { jk.q.length = 0; jk.t = 0; } }
+function modeCleanup() {
+  try { if (typeof TUT !== 'undefined' && TUT.on) tutQuit(true); else if (typeof ASHI !== 'undefined' && ASHI.on) ashiEnd(); } catch (e) {}
+  popsClear();
+}
 function restartPractice() {
+  popsClear();
   for (const id of ['meas', 'pmenu', 'waku', 'taBox']) $(id).hidden = true;
   if (!$('slitPhoto').hidden) $('slitPhoto').hidden = true;
   paused = false; last = performance.now();

@@ -21,6 +21,9 @@ $('pmenu').addEventListener('click', e => {
     return; }
   start(() => { beginStart(); paused = true; setTimeout(() => b.click(), 0); });
 }, true);
+// d474 (まえ 2026-12-15: 足合わせを中断して他のモードにしたら羽美が残る): picking a mode from the in-game menu first ends a
+// チュートリアル／足合わせ that was left open (its HUD, her lines, her boat) and clears the pop-ups still on screen
+$('pmenu').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (!b || !running) return; modeCleanup(); }, true);
 // 練習 ▸ / 相手 ▸: one panel open at a time
 for (const bt of document.querySelectorAll('#pmenu [data-panel]')) bt.addEventListener('click', () => {
   for (const o of document.querySelectorAll('#pmenu [data-panel]')) {
