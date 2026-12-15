@@ -3639,6 +3639,8 @@ function fleetTimingStep(previous,zero){
       r.st=startOffset(at,zero);r.vis=0;
       if(VR)VR.ev('st',r.no,{st:r.st,flying:r.st<0,late:r.st>1},at);
       if(r.st<0){r.flying=true;r.dq=true;toast('フライング',`${r.no}号艇 F${fmtST(-r.st)}　返還、1マークを過ぎたら離脱${r.player?cutinNote(r.st):''}`,'bad');}
+      // d467 (まえ: 出遅れはフライングと同じ扱いでレースから除外): ST over 1 s = 出遅れ — 返還欠場, leaves after 1M like a flying boat
+      else if(r.st>1&&LATE_OUT.on){r.flying=true;r.late=true;r.dq=true;toast('出遅れ',`${r.no}号艇 ST ${fmtST(r.st)}　返還、1マークを過ぎたら離脱`,'bad');}
       else if(r.player&&!r.lateTold)toast(r.st<=.15?'好スタート':r.st<=.3?'スタート':'遅れ気味',`ST ${fmtST(r.st)}${cutinNote(r.st)}${fleet.fullControl?'':'　ここからCPUが引き継ぎ'}`,r.st<=.15?'good':r.st<=.3?'warn':'bad');
     }else if(r.vis===3&&r.fin==null&&!r.flying){
       r.laps++;r.vis=0;
@@ -3761,6 +3763,25 @@ function kimariteOf(w) {
   const out = sides.filter(v => v === 'out').length;
   return out === sides.length ? 'まくり' : out === 0 ? '差し' : 'まくり差し';
 }
+// d467 (まえ: 不良航法の減点が判りにくい → ゴール後に宣告と減点を画面に): the judges' calls of the race under the result board
+function resJudgeShow(f, st) {
+  let el = $('resJudge');
+  if (!el) { el = document.createElement('div'); el.id = 'resJudge'; $('resInfo').after(el); }
+  const pts = (k, n) => st ? `${(typeof SETSU !== 'undefined' ? SETSU[k] : 0) * n}点` : '減点';
+  const nm = r => `${r.player ? '★' : ''}${r.name || (r.player ? 'あなた' : '')}`;
+  const rows = [];
+  for (const r of f.boats) {
+    if (r.fouls) rows.push(['不良航法', r, (r.foulWhy || []).join('／'), pts('furyoPts', r.fouls) + (r.fouls > 1 ? `（${r.fouls}回）` : '')]);
+    if (r.entryViol && r.entryViol.length) rows.push(['待機行動違反', r, r.entryViol.join('／'), pts('foulPts', r.entryViol.length)]);
+    if (r.late) rows.push(['出遅れ', r, `ST ${fmtST(r.st)}　返還欠場`, st ? '賞典除外' : '']);
+  }
+  rows.sort((a, b) => a[1].no - b[1].no);
+  el.hidden = !rows.length;
+  el.style.cssText = 'margin:6px 0 8px;padding:8px 12px;border:2px solid #ff5a5a;border-radius:8px;background:rgba(120,0,0,.35);text-align:left';
+  el.innerHTML = rows.length ? `<div style="font-weight:800;color:#ff8080;letter-spacing:.1em;margin-bottom:4px">審判からのお知らせ</div>` + rows.map(([k, r, why, p]) =>
+    `<div style="display:flex;gap:.6em;align-items:baseline;flex-wrap:wrap${r.player ? ';font-weight:700' : ''}"><b style="color:#ff6b6b">${k}</b><span class="no" style="display:inline-block;min-width:1.4em;text-align:center;background:${r.col[0]};color:${r.col[1]};border-radius:3px">${r.no}</span><span>${setsuEscR(nm(r))}</span><span style="opacity:.85">${setsuEscR(why)}</span>${p ? `<b style="color:#ffd34d;margin-left:auto;white-space:nowrap">${p.replace('-', '−')}</b>` : ''}</div>`).join('') : '';
+}
+const setsuEscR = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // レース結果画面 (like the official result board): place, boat, rider, class, course, ST, time, 決まり手
 function resultShow(after) {
   const f = fleet, box = $('resBox'), tb = $('resBody'); tb.textContent = '';
@@ -3769,11 +3790,12 @@ function resultShow(after) {
   const named = f.boats.some(r => r.name || r.player); box.querySelector('table').classList.toggle('noname', !named);
   const w = f.order[0];
   $('resInfo').textContent = w ? `決まり手：${kimarite()}　1着タイム ${w.skipped ? '—' : fmtRT(w.fin - f.raceStart)}${f.caution ? '　（事故のため着順確定）' : ''}${waterEnv ? `　${waterEnv.rain ? '雨 ' : ''}${windJa(waterEnv)} 波${waterEnv.wave}cm${waterEnv.stabilizer ? ' 安定板' : ''}${waterEnv.laps === 2 ? ' 周回短縮（2周）' : ''}` : ''}` : '';
+  resJudgeShow(f, st);
   const P = photoPairs(), tieB = new Set(P.filter(p => p.tie).map(p => p.b));
   let place = 0, shown = 0;
   for (const r of f.rank) {
     const tr = document.createElement('tr');
-    const pl = r.flying ? 'F' : r.st != null && r.st > 1 ? 'L' : r.out ? (r.out === '落水' ? '落' : '転') : r.dq ? '失' : (shown++, tieB.has(r) ? String(place) : String(place = shown));
+    const pl = r.late || r.st != null && r.st > 1 ? 'L' : r.flying ? 'F' : r.out ? (r.out === '落水' ? '落' : '転') : r.dq ? '失' : (shown++, tieB.has(r) ? String(place) : String(place = shown));
     const tm = r.fin != null && !r.skipped && !r.dq ? fmtRT(r.fin - f.raceStart) : '—';
     const cells = [pl, r.no, (r.player ? '★' : '') + (r.name || (r.player ? 'あなた' : '—')), profJa(r.prof), r.trait.course, r.st == null ? '—' : r.st < 0 ? 'F' + fmtST(-r.st) : fmtST(r.st), tm + (r.relegated ? '（内側航走）' : '')];
     cells.forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 1) { td.className = 'no'; td.style.background = r.col[0]; td.style.color = r.col[1]; } if (i === 0) td.className = 'pl'; tr.appendChild(td); });
@@ -3883,7 +3905,7 @@ function jikkyo(zero, dt) {
     J.start = true;
     const ok = f.boats.filter(r => r.st != null && r.st >= 0).sort((a, b) => a.st - b.st);
     if (ok.length) jkSay('start', ok[0].no, fmtST(ok[0].st));
-    for (const r of f.boats) if (r.flying) jkSay('fly', r.no);
+    for (const r of f.boats) if (r.flying && !r.late) jkSay('fly', r.no);
   }
   if (f.k1 && !J.m1) {
     J.m1 = true;
@@ -3917,7 +3939,7 @@ function jikkyo(zero, dt) {
 }
 function resultLine() {
   let place = 0;
-  return fleet.rank.map(r => r.flying ? `F ${r.no}` : r.out ? `${r.out} ${r.no}` : r.unfinished ? `不完走 ${r.no}` : r.dq ? `失格 ${r.no}`
+  return fleet.rank.map(r => r.late ? `L ${r.no}` : r.flying ? `F ${r.no}` : r.out ? `${r.out} ${r.no}` : r.unfinished ? `不完走 ${r.no}` : r.dq ? `失格 ${r.no}`
     : `${++place}着 ${r.no}` + (r.relegated ? '（内側航走）' : r.fin != null && !r.skipped ? ` ${fmtRT(r.fin - fleet.raceStart)}` : '')).join('  ');
 }
 // the boat directly ahead in the frozen order that is still out on the course
@@ -4086,12 +4108,13 @@ function cutAcross(r, q, vy, gap, kind) {
     furyo(r, q, `${q.no}号艇の前へ急角度で${kind === '斜行' ? '斜行' : '転舵'}`);
   }
 }
+const LATE_OUT = { on: true };
 function furyo(r, q, why) {
   const key = r.no * 10 + q.no + 300;
   if ((fleet.cutCool[key] || 0) > time) return;
   fleet.cutCool[key] = time + 4;
   if(lab.active)labEvent('foul',r.no,{label:'不良航法',other:q.no});
-  r.fouls = (r.fouls || 0) + 1; fleet.cuts++;
+  r.fouls = (r.fouls || 0) + 1; fleet.cuts++; (r.foulWhy || (r.foulWhy = [])).push(why);
   if (VR) VR.ev('foul', r.no, { kind: '不良航法', other: q.no, why });
   toast('不良航法', `${r.no}号艇 ${why}（減点）`, 'bad');
 }
@@ -4139,7 +4162,7 @@ function updateOrderStrip() {
     c.classList.toggle('f', r.flying);
     c.classList.toggle('dq', !!r.dq && !r.flying);
     // d179 (まえ): a boat out of the race carries a mark — 転 転覆 / 落 落水 / 失 妨害失格 / F フライング
-    const mk = r.flying ? 'F' : r.out ? (/落水/.test(r.out) ? '落' : /転覆/.test(r.out) ? '転' : '失') : r.dq ? '失' : '';
+    const mk = r.late ? 'L' : r.flying ? 'F' : r.out ? (/落水/.test(r.out) ? '落' : /転覆/.test(r.out) ? '転' : '失') : r.dq ? '失' : '';
     if ((c.dataset.mark || '') !== mk) { if (mk) c.dataset.mark = mk; else delete c.dataset.mark; c.style.position = mk ? 'relative' : ''; }
     c.classList.toggle('top', !!r.prof.top);
     c.classList.toggle('foul', !r.dq && (!!r.fouls || !!(r.entryViol && r.entryViol.length)));

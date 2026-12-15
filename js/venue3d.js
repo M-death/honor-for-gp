@@ -13,7 +13,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../hfgp3d/viewer/vendor/GLTFLoader.js';
 
 export const VENUE3D = {
-  stand: { x0: -130, x1: 110, setback: 1, crowdFrac: .5, crowdMax: { 1: 0, 2: 900 } },
+  stand: { x0: -130, x1: 110, setback: 1, crowdFrac: .5, crowdMax: { 1: 0, 2: 900 },
+    // d463 (まえ 2026-12-14: GP期間は大満員、スタンド席も立ち見スペースも大勢): ctx.crowd 'full' — nearly every seat, and people standing
+    // on the apron in front of the stand (stand-local y −apron…0, facing the water) in rows
+    full: { frac: .96, max: { 1: 0, 2: 3600 }, standMax: { 1: 0, 2: 1500 }, standRows: [-.7, -1.5, -2.3, -3.2, -4.2], standStep: .62 } },
   city: { gap: 26, exprOff: 13 },
   mast: { scale: 1.12, lampAt: 15.0 },
   em: .22,              // Cycles emission strength → three emissiveIntensity
@@ -271,17 +274,25 @@ export function buildVenue3d(ctx) {
   const st = grandstand(S.x1 - S.x0, night), SM = bmat(xc + Math.sin(th) * back, yc - Math.cos(th) * back, z, th);
   st.g.applyMatrix4(SM); g.add(st.g);
   // the crowd (PC): fewer toward the ends, as the replay seats them
-  const crowdN = S.crowdMax[ctx.level] || 0;
+  const full = ctx.crowd === 'full', F = S.full || VENUE3D.stand.full;
+  const crowdN = full ? F.max[ctx.level] || 0 : S.crowdMax[ctx.level] || 0;
   if (crowdN > 0) {
     const r = rng(7), poses = ['spectator_seated', 'spectator_program', 'spectator_cheering', 'spectator_lean'].filter(k => models[k]), per = poses.map(() => []);
     let n = 0;
     for (const [sx, sy, sz] of st.seats) {
-      const p = S.crowdFrac * (1.25 - Math.min(1, Math.abs(sx) / ((S.x1 - S.x0) / 2)) * .6);
+      const p = full ? F.frac : S.crowdFrac * (1.25 - Math.min(1, Math.abs(sx) / ((S.x1 - S.x0) / 2)) * .6);
       if (r() > p || n >= crowdN) continue;
       const k = Math.floor(r() * poses.length) % poses.length, s = r.u(.94, 1.04);
       // the spectator models face Blender −y; the stand faces +y → turned round
       per[k].push(new THREE.Matrix4().multiplyMatrices(SM, bmat(sx + r.u(-.1, .1), sy, sz, Math.PI + r.u(-.25, .25), s))); n++;
     }
+    // d463 立ち見: the standing poses only, packed along the apron, thinning a little toward the ends
+    const stand = poses.map((k, i) => /cheering|lean/.test(k) ? i : -1).filter(i => i >= 0), hx = (S.x1 - S.x0) / 2;
+    if (full && stand.length) { let m = 0; const sm = F.standMax[ctx.level] || 0;
+      for (const y of F.standRows) for (let x = -hx + 1.5; x < hx - 1.5 && m < sm; x += F.standStep * r.u(.8, 1.3)) {
+        if (r() > .92 - Math.abs(x) / hx * .25 - (y < -3 ? .2 : 0)) continue;
+        const k = stand[Math.floor(r() * stand.length) % stand.length];
+        per[k].push(new THREE.Matrix4().multiplyMatrices(SM, bmat(x + r.u(-.15, .15), y + r.u(-.2, .2), 0, Math.PI + r.u(-.35, .35), r.u(.95, 1.05)))); m++; } }
     const col = new THREE.Color();
     poses.forEach((k, i) => { const cr = rng(31 + i), cols = per[i].map(() => VENUE3D.shirts[Math.floor(cr() * VENUE3D.shirts.length) % VENUE3D.shirts.length]);
       const im = instanced(models[k], per[i], night, { tint: name => /Shirt/.test(name) ? (nm, j) => col.set(cols[j]) : null }); g.add(im); noRefl.push(im); });

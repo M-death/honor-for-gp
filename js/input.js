@@ -150,6 +150,7 @@ function onMot(e) {
 const calib = { open: false, ref: null, then: null };
 function openCalib(then) {
   if(noSensor()){if(then)then();return;}
+  try { const ae = document.activeElement; if (ae && ae.blur && ae !== document.body) ae.blur(); } catch (e) {}   // d467: no keyboard over the 持ち方 screen
   $('calUsePad').hidden=controlMode!=='wheel';
   if(controlMode==='wheel')resetPhoneWheel();
   $('calTitle').textContent=controlMode==='wheel'?'スマホ舵の中央を合わせる':'姿勢の基準を合わせる';
@@ -281,6 +282,57 @@ function sfxWillie(x, y) {
   oneShot(0.45, 2400, 500, 0.4 * e, 'bandpass', 0.8);   // the rooster tail
   oneShot(0.2, 380, 90, 0.35 * e, 'lowpass', 1.5);      // the stern digging in
 }
+/* d463 (まえ 2026-12-14: GP期間は観客が大満員、歓声が凄い): the crowd of a GP / GPシリーズ race (crowdFull, setsu.js). まえ's
+   cheering (sfx/cheer_{long,mid,short}.mp3, 48k, loaded the first time a GP race is on): the long one loops all race as the stand's
+   bed — low and muffled while they wait, swelling with the race — and on top a cheer at the start, a short one as the leaders
+   reach the 1st turn mark, one at an accident (a stir), and the long one again, loudest, when the winner crosses the line.
+   Looks at the race only (works in the in-game replay too: the marks reset when the clock goes back). Before the files are in
+   (or if they fail) a noise bed stands in. */
+const CROWD = { files: { long: 'sfx/cheer_long.mp3', mid: 'sfx/cheer_mid.mp3', short: 'sfx/cheer_short.mp3' }, loop: [2.5, 21.5],
+  bed: .07, bedHype: .3, lpLo: 900, lpHi: 5000, tau: 3.2, tauWin: 7,
+  start: { k: 'mid', v: .32, h: .7 }, mark: { k: 'short', v: .3, h: .6 }, acc: { k: 'short', v: .22, h: .4 }, win: { k: 'long', v: .42, h: 1.1 }, hold: .2 };
+const crowdBuf = {};
+function crowdLoad() {
+  for (const k in CROWD.files) if (!(k in crowdBuf)) { crowdBuf[k] = null;
+    fetch(CROWD.files[k]).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(ab => new Promise((ok, ng) => { const p = snd.ctx.decodeAudioData(ab, ok, ng); if (p && p.then) p.then(ok, ng); }))
+      .then(b => { crowdBuf[k] = b; }).catch(() => {}); }
+}
+function crowdShot(e) {
+  const b = crowdBuf[e.k]; if (!b) return;
+  const c = snd.ctx, src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = e.v;
+  src.connect(g); g.connect(snd.master); src.start();
+}
+function crowdBed() {   // the stand: the long cheer looped through a low-pass that opens as the crowd gets going
+  const c = snd.ctx, f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = CROWD.lpLo; f.Q.value = .5;
+  const g = c.createGain(); g.gain.value = 0; f.connect(g); g.connect(snd.master);
+  return { f, g, src: null, hype: 0, lastT: -1e9, flags: {}, fl: null, lastH: 0 };
+}
+function crowdAudio() {
+  const on = typeof crowdFull === 'function' && crowdFull() && fleet && !lab.active;
+  if (!on && !snd.crowd) return;
+  if (!snd.crowd) { snd.crowd = crowdBed(); crowdLoad(); }
+  const C = snd.crowd, t = snd.ctx.currentTime;
+  if (!on) { C.g.gain.setTargetAtTime(0, t, .5); C.hype = 0; return; }
+  const bed = crowdBuf.long || null;
+  if (!C.src && (bed || snd.noise)) {   // the noise stands in until the cheer is decoded, then gives way to it
+    const src = snd.ctx.createBufferSource(); src.buffer = bed || snd.noise; src.loop = true;
+    if (bed) { src.loopStart = CROWD.loop[0]; src.loopEnd = Math.min(CROWD.loop[1], bed.duration); }
+    src.connect(C.f); src.start(t, bed ? CROWD.loop[0] : 0); C.src = src; C.real = !!bed;
+  } else if (C.src && !C.real && bed) { try { C.src.stop(); } catch (e) {} C.src = null; }
+  if (C.fl !== fleet || time < C.lastT - .5) { C.fl = fleet; C.flags = {}; C.hype = 0; C.acc = fleet.accidents || 0; }   // a new race, or the replay went back
+  const dt = Math.max(0, Math.min(.25, time - C.lastT)); C.lastT = time;
+  const rt = SS.t0 != null ? time - (SS.t0 + CLOCK) : -1e9, F = C.flags;
+  const fire = (k, e) => { if (F[k]) return; F[k] = 1; C.hype += e.h; crowdShot(e); };
+  if (rt >= -.3 && rt < 3) fire('start', CROWD.start); else if (rt >= 3) F.start = 1;
+  if (rt > 2 && fleet.boats.some(r => r.b && !r.out && r.b.x > MK - 18)) fire('mark', CROWD.mark);
+  if ((fleet.accidents || 0) > (C.acc || 0)) { C.acc = fleet.accidents; C.hype += CROWD.acc.h; crowdShot(CROWD.acc); }
+  if ((fleet.finOrder && fleet.finOrder.length) || fleet.boats.some(r => r.fin != null)) fire('win', CROWD.win);
+  C.hype *= Math.exp(-dt / (F.win ? CROWD.tauWin : CROWD.tau));
+  const h = Math.min(1.2, Math.max(C.hype, rt > 0 && !F.win ? CROWD.hold : 0)), k = Math.min(1, h);
+  C.g.gain.setTargetAtTime((C.real ? 1 : .35) * (CROWD.bed + CROWD.bedHype * k), t, h > C.lastH ? .2 : .7); C.lastH = h;
+  C.f.frequency.setTargetAtTime(CROWD.lpLo + (CROWD.lpHi - CROWD.lpLo) * k, t, .3);   // a louder crowd is a brighter one
+}
 // エンジンの音の高さ (0–1.15): one formula for the sound and the video log, so the log has it with the sound off too
 const EAR3D = { range: 90, fall: 1.3, vol: 0.6, behind: 1.2, panM: 12, aheadTone: 0.75 };   // d277 3D: audible to 90 m, full left/right at 12 m beside
 const engineRpm = (b, thr) => clamp(0.15 + 0.55 * (IDLE + (1 - IDLE) * thr) + 0.35 * b.v / 23 - 0.1 * (b.turnLoadV || 0), 0, 1.15);
@@ -290,6 +342,7 @@ function updateAudio() {
   const live = snd.on && running && !paused && !document.hidden;
   snd.master.gain.setTargetAtTime(live ? snd.vol : 0, t, 0.08);
   if (!live) return;
+  try { crowdAudio(); } catch (e) {}   // d463
   const fr = fleet ? focusRow() : null;
   const list = fleet ? fleet.boats.map(r => ({ id: r.no, b: r.b, inp: r.inp, focus: r === fr })) : [{ id: 0, b: B, inp: input, focus: true }];
   const seen = new Set();

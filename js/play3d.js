@@ -52,7 +52,7 @@ if (!V3.modes.includes(mode)) mode = '2d';
 const fin = (v, d = 0) => Number.isFinite(v) ? v : d;
 const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, fin(v)));
 
-let renderer, canvas, scene, camera, hemi, sun, set = null, world = null, wakeMesh, tod = '', venueId = '', skySeason = '';
+let renderer, canvas, scene, camera, hemi, sun, set = null, world = null, wakeMesh, tod = '', venueId = '', skySeason = '', crowdNow = '';
 const actors = new Map(), poseS = new WeakMap();   // d280: per-boat smoothed 体重移動 for the turn poses
 const camS = { x: 0, y: 0, a: 0, init: false };
 
@@ -393,7 +393,7 @@ function buildWorld() {
   g.add(new THREE.Mesh(wallGeo, new THREE.MeshLambertMaterial({ color: tod === 'night' ? 0x3a3d44 : 0xc9c4b6, side: THREE.DoubleSide })));
   // a plain stand building behind the stand-side bank (x −130…110, as the replay app has it)
   // d280: スマホリッチ / PC get the replay's venue (js/venue3d.js) instead of this box stand
-  const V3d = Q.venue > 0 && venueReady() ? buildVenue3d({ level: Q.venue, tod, urban: scen === 'urban', scenery: scen, venueId: VENUE.id, rebuild: () => { tod = ''; }, bank: BANK, standY, backY, course: COURSE, slitK: VENUE.slitK || 0, outline: out, poles: NIGHT_POLES }) : null;
+  const V3d = Q.venue > 0 && venueReady() ? buildVenue3d({ level: Q.venue, tod, urban: scen === 'urban', scenery: scen, venueId: VENUE.id, crowd: crowdNow, rebuild: () => { tod = ''; }, bank: BANK, standY, backY, course: COURSE, slitK: VENUE.slitK || 0, outline: out, poles: NIGHT_POLES }) : null;
   if (V3d) g.add(V3d.g);
   vision.mesh = V3d && V3d.screen; vision.key = ''; vision.at = 0;
   osmCredit(V3d && sea ? cityCredit(VENUE.id) : '');
@@ -1763,7 +1763,8 @@ function frame3d(now) {
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); camera.aspect = w / h; }
   const t = todNow();
   const ssn = seasonNow();   // d303
-  if (t !== tod || VENUE.id !== venueId || ssn !== skySeason) { tod = t; venueId = VENUE.id; skySeason = ssn; buildWorld(); }
+  const cw = typeof crowdFull === 'function' && crowdFull() ? 'full' : '';   // d463 GP期間の満員
+  if (t !== tod || VENUE.id !== venueId || ssn !== skySeason || cw !== crowdNow) { tod = t; venueId = VENUE.id; skySeason = ssn; crowdNow = cw; buildWorld(); }
   world.dist.visible = !!fleet; world.deco.visible = mode === 'top'; wxApply();
   if (world_clockHand && typeof SS !== 'undefined') {   // d291: the same hand as the HUD clock (view.js): at the top while waiting, one turn per CLOCK s
     const live = SS.phase !== 'off' && SS.phase !== 'entry';

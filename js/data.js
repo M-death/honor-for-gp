@@ -121,7 +121,7 @@ const VENUES = {
      (stHard: コース別のタイミングの読みにくさ ×、インほどやりやすい)。2Mのうねりでツケマイより差し。潮は穏やか、干満差は最大で約1m (amp 45)。
      満潮: 2Mの防波堤の下が湾とつながっていて独特のうねり → まくりが決まりにくくインが強い、2コースの差しが有利 (swell zone 2M)。
      干潮: 静かで時計の出る水面、地力とモーター (lowCalm)。下げ潮の1M差し場が広くなる件は未実装。 */
-  omura: { name: '尾村競艇場', realName: '尾村競艇場', en: 'O-MURA', water: '海水',
+  omura: { name: '王村競艇場', realName: '王村競艇場', en: 'O-MURA', water: '海水',
     tide: { amp: 45, flow: 0.05, dir: [1, 0], bankK: 0.5, windK: 2, swell: { from: 0.4, cm: 3, zone: { x: -150, y: 0, r: 90 }, grip: 0.05 }, lowCalm: 0.4 },
     // d423 (まえ 2026-12-03 季節別基本風向き): 春 追 / 夏 追〜向 / 秋 向 / 冬 向〜追 — weights [追い, 向かい, 横(外), 横(内)]
     wind: { strongP: 0.08, base: [0, 2.5], strong: [3.5, 6.5], stormP: 0.02, storm: [7, 10], gust: [0.8, 1.2], dirW: [2, 2, 1, 1], dirWS: { spring: [4, 1, 1, 1], summer: [3, 2, 1, 1], autumn: [1, 4, 1, 1], winter: [2, 3, 1, 1] }, keepP: 0.2 },
