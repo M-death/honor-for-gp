@@ -156,6 +156,13 @@ table.race.st tr.me td{background:rgba(255,180,46,.14)}
 .toast[data-kind="bad"] #tBig{color:var(--bad)}
 @keyframes pop{0%{opacity:0;transform:translateX(-50%) scale(.9)}10%{opacity:1;transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.toast.show{animation:popFade 1.9s linear forwards}}
+.pskip{position:relative}
+.pskip-tip{position:absolute;left:4px;top:calc(100% + 8px);z-index:5;width:max-content;max-width:min(440px,86vw);padding:8px 12px;border-radius:10px;background:#fff4d6;color:#3a2600;font-weight:700;font-size:14px;line-height:1.45;border:2px solid #ffb020;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+.pskip-tip::before{content:'';position:absolute;left:14px;top:-10px;border:8px solid transparent;border-top:0;border-bottom:10px solid #ffb020}
+.pskip-tip::after{content:'';position:absolute;left:16px;top:-6px;border:6px solid transparent;border-top:0;border-bottom:7px solid #fff4d6}
+.pskip-tip.show{animation:tipPop 5s ease-out forwards}
+@keyframes tipPop{0%{opacity:0;transform:translateY(-4px) scale(.92)}6%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){@keyframes tipPop{0%{opacity:0}6%{opacity:1}85%{opacity:1}100%{opacity:0}}}
 @keyframes popFade{0%{opacity:0}6%{opacity:1}78%{opacity:1}100%{opacity:0}}
 
 .note{position:fixed;z-index:4;top:calc(64px + var(--st));white-space:pre-line;cursor:pointer;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 340px));min-width:220px;background:var(--hud);border:1px solid var(--warn);border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.55;pointer-events:auto}

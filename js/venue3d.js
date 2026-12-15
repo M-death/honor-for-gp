@@ -353,9 +353,12 @@ export const CITY3D = { maxD: { 1: 650, 2: 1050 }, roads: { 1: 500, 2: 1050 },  
 const cityLoad = {};
 export function cityData(id, then) {
   const C = window.HFGP_CITY && window.HFGP_CITY[id]; if (C) return C;
-  if (!cityLoad[id]) cityLoad[id] = loadScript(new URL(`./hfgp3d-city-${id}.js`, import.meta.url).href).then(() => then && then(), e => console.warn('3D視点（町並み）:', e));
+  if (!cityLoad[id]) cityLoad[id] = loadScript(new URL(`./hfgp3d-city-${id}.js`, import.meta.url).href).then(() => then && then(), e => { cityFail[id] = true; console.warn('3D視点（町並み）:', e); });
   return null;
 }
+// d476: the first-race wait (play3d) asks whether a town is in (or failed — then it isn't waited for)
+const cityFail = {};
+export const cityIn = id => !!(window.HFGP_CITY && window.HFGP_CITY[id]) || !!cityFail[id];
 export function cityCredit(id) { const C = window.HFGP_CITY && window.HFGP_CITY[id]; return C ? C.credit : ''; }
 function realCity(g, C, ctx, night) {
   const z = ctx.bank, lvl = ctx.level, maxD = CITY3D.maxD[lvl] || 1000, dk = 1 - night * .65;

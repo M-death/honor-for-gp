@@ -632,7 +632,15 @@ function setsuPitSkipOn() { try { return localStorage.getItem(SETSU_PITSKIP_KEY)
 const setsuPitSkip = () => !!setsu && setsuPitSkipOn();
 function setsuPitSkipHtml() {
   if (!setsu) return '';
-  return `<p><label><input type="checkbox" id="sPitSkip"${setsuPitSkipOn() ? ' checked' : ''}> ピット離れを省略（時短）— 大時計の20秒前の並びから。進入は各選手の志向で決まるので、前付けされて深くなるなど不利になりやすくなります</label></p>`;
+  // d475 (まえ 2026-12-15: チェックを入れた時に注意を吹き出しで): the warning pops out of the box when it is ticked
+  return `<p class="pskip"><label><input type="checkbox" id="sPitSkip"${setsuPitSkipOn() ? ' checked' : ''}> ピット離れを省略（時短）— 大時計の20秒前の並びから</label><span class="pskip-tip" id="sPitTip" role="status" hidden>注意：前付けに対抗できずコースが変わることがあります</span></p>`;
+}
+function setsuPitTip(on) {
+  const t = $('sPitTip'); if (!t) return;
+  clearTimeout(setsuPitTip.tm); t.classList.remove('show'); t.hidden = !on;
+  if (!on) return;
+  void t.offsetWidth; t.classList.add('show');
+  setsuPitTip.tm = setTimeout(() => { t.classList.remove('show'); t.hidden = true; }, 5000);
 }
 // on the water: my race (I ride) or a race I watch
 function setsuRun(race, ride) {
@@ -775,7 +783,7 @@ function wireSetsuBody() {
   const me = setsuMe();
   const t = $('sTilt'); if (t) t.addEventListener('change', e => { me.tilt = +e.target.value; setsuSave(); });
   const p = $('sProp'); if (p) p.addEventListener('change', e => { me.prop = e.target.value; setsuSave(); setsuRender(); });
-  { const ps = $('sPitSkip'); if (ps) ps.addEventListener('change', () => { try { localStorage.setItem(SETSU_PITSKIP_KEY, ps.checked ? '1' : '0'); } catch (e) {} }); }
+  { const ps = $('sPitSkip'); if (ps) ps.addEventListener('change', () => { try { localStorage.setItem(SETSU_PITSKIP_KEY, ps.checked ? '1' : '0'); } catch (e) {} setsuPitTip(ps.checked); }); }
   const ride = $('sRide'); if (ride) ride.addEventListener('click', () => setsuRun(setsuPre, true));
   const auto = $('sAuto'); if (auto) auto.addEventListener('click', () => { const r = setsuPre; setsuPre = null; setsuRecord(r, setsuQuick(r, true)); setsuSave(); setsuMyToast(r); setsuRender(); });
   const back = $('sBack'); if (back) back.addEventListener('click', () => { setsuPre = null; setsuRender(); });

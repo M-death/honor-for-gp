@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { loadAssetSet, LANE_COLORS } from '../hfgp3d/runtime/boat_actor.js';
 import { GLTFLoader } from '../hfgp3d/viewer/vendor/GLTFLoader.js';
-import { buildVenue3d, loadVenueModels, venueReady, CITY3D, cityCredit } from './venue3d.js';
+import { buildVenue3d, loadVenueModels, venueReady, CITY3D, cityCredit, cityData, cityIn } from './venue3d.js';
 
 const V3 = { modes: ['2d', 'chase', 'racer', 'top'], names: { '2d': '2D', chase: '追尾', racer: 'レーサー', top: '上空' }, key: 'honorGP.view3d', lastKey: 'honorGP.view3dLast',
   cams: { follow: '追いかけ', close: '拡大', auto: '全艇' },   // d286 (まえ): 表示 2D／3D, then the 視点 inside it; 上空 frames like the 2D カメラ
@@ -62,7 +62,7 @@ const loadScript = src => new Promise((ok, ng) => { const s = document.createEle
 // <script> that follows comes from its cache) and the 視点 pill shows MB / % / seconds, then 組み立て中 while they are put together
 const LOADP = { stage: '', step: '', glb: 0, tex: 0, log: [], got: 0, total: 0, t0: 0, pcStage: '', pcGot: 0, pcTotal: 0 };
 const LOAD_NET = { stall: 8, tries: 3 };
-const LOAD_MB = { 'hfgp3d-glb.js': 1.99, 'hfgp3d-glb-pc.js': 3.81 };
+const LOAD_MB = { 'hfgp3d-glb.js': 5.6, 'hfgp3d-glb-pc.js': 15.57 };   // d476: the files' sizes now (the count is of the unpacked bytes)
 async function loadScriptP(src, pc) {
   const k = pc ? 'pc' : '', name = src.split('/').pop().split('?')[0];
   const set = (st, got, tot) => { if (pc) { LOADP.pcStage = st; LOADP.pcGot = got; LOADP.pcTotal = tot; } else { LOADP.stage = st; LOADP.got = got; LOADP.total = tot; } };
@@ -1882,14 +1882,42 @@ addEventListener('keydown', e => { if ((e.key === 'v' || e.key === 'V') && !e.re
    (読み込み % / 組み立ての段階 / 秒) and 「2Dで遊ぶ」 (this time only: 3D stays the saved choice and keeps loading — 表示 switches
    to it once it is ready). The box goes away by itself when 3D is ready. */
 const PREP = { el: null };
+/* d476 (まえ 2026-12-15: 初回読み込みが終わらずにレースに行くと不安定、最初のレースは読み込みが終わってから、待ち時間メーター): the box
+   now stays until everything the first race would otherwise build mid-race is in — the 3D set, the course's buildings, the PC
+   画質 models (PC, or a phone set to PC) and the seaside town — and is gone for good once it has been (FIRST.done). A part that
+   fails is not waited for (the 視点 pill says so as before). 「2Dで遊ぶ」 still skips the wait. */
+const FIRST = { done: false, venueFail: false, city: false };
+function firstPending() {
+  if (FIRST.done) return '';
+  if (!window.View3D.ready) return 'base';
+  if (Q.venue > 0 && !venueReady() && !FIRST.venueFail) return 'venue';
+  if (PC_LATE.tier || modelsBusy || LOADP.pcStage) return 'pc';
+  const sea = Object.keys(VENUES_GEO).filter(id => venueScenery(id) === 'seaside' && venueAllowed(id));
+  if (!FIRST.city) { FIRST.city = true; for (const id of sea) cityData(id, () => { tod = ''; }); }
+  if (!sea.every(cityIn)) return 'city';
+  FIRST.done = true; return '';
+}
 function prepK() {
-  if (LOADP.stage === 'dl') return .5 * (LOADP.total ? Math.min(.99, LOADP.got / LOADP.total) : 0);
+  const pd = firstPending();
+  if (pd === 'venue') return .62;
+  if (pd === 'pc') return LOADP.pcStage === 'dl' ? .66 + .26 * Math.min(.99, LOADP.pcGot / (LOADP.pcTotal || LOAD_MB['hfgp3d-glb-pc.js'])) : LOADP.pcStage === 'build' ? .94 : .65;
+  if (pd === 'city') return .97;
+  if (LOADP.stage === 'dl') return .3 * (LOADP.total ? Math.min(.99, LOADP.got / LOADP.total) : 0);
   const st = LOADP.step;
-  return .5 + .5 * (st === 'tex' ? .7 + .3 * LOADP.tex / 12 : st === 'model' ? .2 + .5 * LOADP.glb / 9 : st === 'rig' ? .1 : 0);
+  return .3 + .3 * (st === 'tex' ? .7 + .3 * LOADP.tex / 12 : st === 'model' ? .2 + .5 * LOADP.glb / 9 : st === 'rig' ? .1 : 0);
+}
+function prepText() {
+  const pd = firstPending(), sec = ((performance.now() - LOADP.t0) / 1000).toFixed(0) + '秒';
+  if (pd === 'base') return LOADP.t0 ? loadText() : '3Dを読み込み中…';
+  if (pd === 'venue') return `競艇場の建物を組み立て中 ${sec}`;
+  if (pd === 'pc') { if (LOADP.pcStage === 'dl') { const tot = LOADP.pcTotal || LOAD_MB['hfgp3d-glb-pc.js']; return `PC画質のデータ ${Math.min(99, Math.round(LOADP.pcGot / tot * 100))}%（${LOADP.pcGot.toFixed(1)} / ${tot.toFixed(1)} MB） ${sec}`; }
+    return `${LOADP.pcStage === 'build' ? 'PC画質を組み立て中' : '高画質の準備中'} ${sec}`; }
+  if (pd === 'city') return `町並みを読み込み中 ${sec}`;
+  return '';
 }
 function prepUi() {
   const pm = document.getElementById('pmenu'), card = pm && pm.querySelector('.menu-card'); if (!card) return;
-  const want = mode !== '2d' && !running && !window.View3D.ready && !window.View3D.error && !stuck3d();   // (only before the first run: in a run the 視点 pill keeps the count)
+  const want = mode !== '2d' && !running && !!firstPending() && !window.View3D.error && !stuck3d();   // (only before the first run: in a run the 視点 pill keeps the count; d476 until all is in)
   if (!PREP.el) {
     if (!want) return;
     const d = document.createElement('div'); d.id = 'prep3d';
@@ -1897,7 +1925,7 @@ function prepUi() {
     d.innerHTML = '<div style="width:min(360px,100%);text-align:center"><b style="font-size:17px">3Dを準備しています</b>'
       + '<div style="margin:12px 0 6px;height:10px;border-radius:5px;background:rgba(255,255,255,.15);overflow:hidden"><i id="prep3dBar" style="display:block;height:100%;width:0;background:#ffc21a;transition:width .25s"></i></div>'
       + '<div id="prep3dN" style="font-size:13px;opacity:.9;min-height:1.4em"></div>'
-      + '<p style="font-size:12px;opacity:.75;margin:10px 0 12px;line-height:1.5">初めてのときは少し時間がかかります。終わるとメニューに戻ります。</p>'
+      + '<p style="font-size:12px;opacity:.75;margin:10px 0 12px;line-height:1.5">読み込みの途中でレースに出ると動きが不安定になるので、終わるまでお待ちください。初めてのときは少し時間がかかります。終わるとメニューに戻ります。</p>'
       + '<button class="btn ghost" id="prep3dGo2d">2Dで遊ぶ</button></div>';
     if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
     d.hidden = true; d.style.display = 'none'; card.appendChild(d); PREP.el = d;
@@ -1906,7 +1934,7 @@ function prepUi() {
   if (PREP.el.hidden === want) { PREP.el.hidden = !want; PREP.el.style.display = want ? 'flex' : 'none'; for (const c of card.children) if (c !== PREP.el) c.inert = want; if (want && !pm.hidden) { const b = PREP.el.querySelector('#prep3dGo2d'); const a = document.activeElement; if (!a || !PREP.el.contains(a)) setTimeout(() => b.focus(), 0); } }
   if (!want) return;
   PREP.el.querySelector('#prep3dBar').style.width = (prepK() * 100).toFixed(1) + '%';
-  const n = PREP.el.querySelector('#prep3dN'), t = LOADP.t0 ? loadText() : '3Dを読み込み中…'; if (n.textContent !== t) n.textContent = t;
+  const n = PREP.el.querySelector('#prep3dN'), t = prepText(); if (n.textContent !== t) n.textContent = t;
 }
 setInterval(prepUi, 250);
 
@@ -1923,7 +1951,7 @@ async function loadModels(tier) {
       LOADP.pcStage = 'dl'; LOADP.pcTotal = 0; const u = new URL('./hfgp3d-glb-pc.js', import.meta.url).href;
       // d341 (まえ: スマホでPCを選んだときにダウンロード、経過の分かるメッセージ): chosen by hand → a box with the progress (counted
       // download); chosen by 自動 on a PC → as before, a plain <script> in the background
-      if (PCDL.want) { PCDL.want = false; pcDlShow(); await loadScriptP(u, true); } else await loadScript(u);
+      if (PCDL.want) { PCDL.want = false; pcDlShow(); await loadScriptP(u, true); } else if (!FIRST.done) await loadScriptP(u, true); else await loadScript(u);   // d476: counted while the first race waits for it
     }   // (in the background while 3D runs: a plain <script> — a progress count read on the busy main thread could crawl)
     if (tier === 'pc1080ti') LOADP.pcStage = 'build';
     if (tier === 'mobile' && LOADP.stage === 'build') loadStep('rig');
@@ -1977,7 +2005,7 @@ function applyTier(first) {
   if (WX3.rain && WX3.n !== Q.rain) { scene.remove(WX3.rain); WX3.rain.geometry.dispose(); WX3.rain.material.dispose(); WX3.rain = null; WX3.key = ''; }
   if (refl && refl.rt && waterNow() !== 'reflect') { refl.rt.dispose(); refl = null; }
   if (Q.venue > 0 && !venueReady()) Promise.resolve().then(() => booting).then(() => loadVenueModels())   // d319: after the phone models (it took half the line while 3D waited)
-   .then(() => { tod = ''; }).catch(e => console.warn('3D視点（会場）:', e));
+   .then(() => { tod = ''; }).catch(e => { FIRST.venueFail = true; console.warn('3D視点（会場）:', e); });
   if (!first) { tod = ''; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); loadModels(Q.models).then(() => { tod = ''; }); }
 }
 // d331 (まえ: スマホでPCを選ぶときは不具合の注意、PCでは不要): a line under 3D画質 while a phone has PC chosen
@@ -2072,5 +2100,5 @@ function boot() {
   requestAnimationFrame(render);
   return booting;
 }
-window.View3D = { ready: false, sunOff: SUN_OFF, vision: { VISION, vision }, get cam() { return camera ? camera.position.toArray().map(v => +v.toFixed(2)) : null; }, setMode, toggle: toggleDisp, get last() { return lastMode(); }, get mode() { return mode; }, look, lens, sky: sky3, get draws() { return draws3d; }, get ms() { return ms3d; }, get info() { return { tier: tierNow, label: Q.label, water: waterNow(), tris: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0, geo: renderer ? renderer.info.memory.geometries : 0, tex: renderer ? renderer.info.memory.textures : 0, prog: renderer && renderer.info.programs ? renderer.info.programs.length : 0, lods: [...actors.values()].map(a => a.lod).join("") }; } };
+window.View3D = { ready: false, get firstWait() { return mode !== '2d' && !running && !!firstPending() && !window.View3D.error && !stuck3d(); }, sunOff: SUN_OFF, vision: { VISION, vision }, get cam() { return camera ? camera.position.toArray().map(v => +v.toFixed(2)) : null; }, setMode, toggle: toggleDisp, get last() { return lastMode(); }, get mode() { return mode; }, look, lens, sky: sky3, get draws() { return draws3d; }, get ms() { return ms3d; }, get info() { return { tier: tierNow, label: Q.label, water: waterNow(), tris: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0, geo: renderer ? renderer.info.memory.geometries : 0, tex: renderer ? renderer.info.memory.textures : 0, prog: renderer && renderer.info.programs ? renderer.info.programs.length : 0, lods: [...actors.values()].map(a => a.lod).join("") }; } };
 setMode(mode);
