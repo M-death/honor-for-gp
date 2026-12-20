@@ -530,7 +530,7 @@ CHAMP_SCREEN.show = (ctx, done) => {
         <div style="font-size:min(1.6vw,2.8vh);margin-top:.6em;letter-spacing:.2em;opacity:.85">${esc(ctx.venueName)}　${ctx.champ.lane ? ctx.champ.lane + '号艇' : ''}${mine > 1 ? `　${mine}度目の戴冠` : ''}</div></div></div></div>
     <div class="st" id="cs2"><div style="${gold};text-align:center;font-size:min(2.8vw,4.6vh)">
       <div style="font-size:1.5em;letter-spacing:.3em;margin-bottom:.8em">${esc(ctx.champ.name)}　栄光への道</div>
-      <div style="font-size:.8em;opacity:.8;margin-bottom:.8em">賞金${ctx.champ.gpRank || '—'}位から出場</div>
+      <div style="font-size:.8em;opacity:.8;margin-bottom:.8em">${setsu && setsu.realFinal ? "第41回グランプリ優勝戦（実際の出走メンバーで再現）" : `賞金${ctx.champ.gpRank || "—"}位から出場`}</div>
       <table><thead><tr><th></th><th>レース</th><th>枠</th><th>ST</th><th>着</th></tr></thead><tbody>${(ctx.runs || []).map(x => `<tr><td>${esc(x.day)}</td><td>${esc(x.kind)}</td><td>${x.waku}</td><td>${x.st == null ? '' : x.st < 0 ? 'F' : x.st.toFixed(2).replace(/^0/, '')}</td><td style="font-weight:700;${x.place === 1 ? 'color:#ffd34d' : ''}">${x.mark || x.place || ''}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="st" id="cs3" style="perspective:min(90vh,800px)">
       <div style="position:absolute;top:6%;left:0;right:0;text-align:center;${gold};font-size:min(2.6vw,4.4vh);letter-spacing:.4em;z-index:2">GRAND PRIX　歴代王者</div>
@@ -846,6 +846,7 @@ if (typeof document !== 'undefined' && document.getElementById('setsu')) {
   $('pmGP').hidden = !(typeof venueAllowed === 'function' && venueAllowed('omura'));
   $('pmGP').addEventListener('click', () => { if (fleet) quitFleet(); setsuStart('gp'); });
   if ($('pmChampPv')) { $('pmChampPv').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura')); $('pmChampPv').addEventListener('click', champPreview); }   // d449 開発版だけ
+  if ($('pmRealGP')) { $('pmRealGP').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura')); $('pmRealGP').addEventListener('click', gpRealFinalWatch); }   // d477 開発版だけ
   { const o = $('setsuGrade').querySelector('option[value="gps"]'); if (o) o.hidden = o.disabled = !(typeof venueAllowed === 'function' && venueAllowed('omura')); }   // d442: GPシリーズ needs 大村 (like the GP button)
   $('setsuGrade').addEventListener('change', setsuSync); setsuSync();
   $('setsuNewClose').addEventListener('click', () => { $('setsuNewBox').hidden = true; paused = false; last = performance.now(); });
@@ -910,7 +911,9 @@ const crowdFull = () => {
 const setsuDayJa = d => (setsuIsGPS() ? GP.dayJaS : setsuIsGP() ? GP.dayJa : SETSU.dayJa)[d] || '';
 // the GPクラス: the 記念 CPU (race.js KINEN) sharpened a notch — surer start, tighter to the buoy, quicker to read
 function gpProf() { const k = DRIVERS.find(d => d.kinen); return { ...k, gp: true, gap: 2.6, grip: 1.06, react: 11, stCls: { shift: -0.012, sd: 0.022, dent: 0.02 } }; }
-const setsuProf = q => q.gp && !q.player ? (q.named === 'hayami' ? { ...gpProf(), hayami: true } : gpProf()) : profFor(q.cls, q.player ? null : q.skill);
+const setsuProf = q => q.gp && !q.player ? (q.named === 'hayami' ? { ...gpProf(), hayami: true } : q.real ? gpRealProf(q) : gpProf()) : profFor(q.cls, q.player ? null : q.skill);
+// d477: a real rider of the GP final — the GPクラス with his own start (his average ST against the GP's ~.12)
+function gpRealProf(q) { const p = gpProf(); return { ...p, stCls: { ...p.stCls, shift: p.stCls.shift + (q.real.st - 0.12) } }; }
 // d435 (まえ: シリーズ行きの得点計算): the six who go out in トライアル1st take their 1st points into the シリーズ予選 (as the real
 // GP does) and ride the 3日目 10R シリーズ復活戦, which counts for 予選 too
 function gpSeibi(q, S) {
@@ -1170,4 +1173,82 @@ function setsuRateFor(q, race) {
 function gpMeLine(me) {
   const k = !me.gp || me.gpOut === '1st' ? '予選' : setsu.day >= 3 || me.gpRank <= 6 ? 'トライアル2nd' : 'トライアル1st';
   return `${k === '予選' ? 'シリーズ予選 得点率 ' + gpRate(me, k).toFixed(2) : k + ' 得点 ' + gpRate(me, k) + '点'}${me.excl ? '（賞典除外）' : ''}  `;
+}
+// d477 (まえ 2026-12-20, 開発版だけ): 実際の第41回グランプリ優勝戦（2026-12-20 大村12R）のメンバーで、全員CPUの特殊モード。
+// 出走表（omurakyotei.jp）: 枠・名前・支部・年齢・体重、モーター番号と当日の評価（出・伸・回、7点評価）、ST は 全国のコース別平均ST と
+// 枠番別過去10走の平均ST の間。当日の気象: 曇り・向かい風（北）2m・波1cm、ナイター
+const GP_REAL_FINAL = {
+  date: '2026-12-20', R: 12, kind: 'グランプリ優勝戦', env: { dir: '向かい風', wind: 2, wave: 1, rain: false },
+  // [名前, 支部, 年齢, 体重, モーター番号, 7点評価, 出, 伸, 回, ST]
+  riders: [['山田 康二', '佐賀', 38, 52.0, 41, 7, 'A', 'A', 'B', .115], ['宮地 元輝', '佐賀', 40, 52.0, 29, 7, 'A', 'A', 'A', .11],
+           ['池田 浩二', '愛知', 48, 51.5, 20, 5, 'B', 'B', 'A', .10], ['丸野 一樹', '滋賀', 35, 52.2, 45, 6, 'A', 'B', 'A', .11],
+           ['山口 剛', '広島', 44, 52.0, 38, 6, 'A', 'A', 'B', .15], ['西山 貴浩', '福岡', 39, 52.0, 59, 5, 'B', 'B', 'A', .155]] };
+// a fresh GP (nothing saved) whose 最終日12R is the real final: six of the 18 become the real riders, the race is made by hand
+function gpRealFinalSetup() {
+  setsuNew('YOU', 'TOP', 'gp', { gpRank: 17 });
+  const ids = [];
+  GP_REAL_FINAL.riders.forEach(([name, branch, age, wt, mno, pt, lo, hi, mi, st], i) => {
+    const q = setsu.racers.find(x => x.gp && !x.player && !x.named && !ids.includes(x.id));
+    const row = (typeof OMURA_MOTORS !== 'undefined' && OMURA_MOTORS.find(r => r[0] === mno)) || [mno, 40, pt, 'f', lo, hi, mi];
+    Object.assign(q, { name, branch, age, weight: wt, height: 165, hair: undefined, style: undefined, temper: 'normal', pref: 'waku', real: { st },
+      motorNo: mno, motor: gpRealMotor([mno, row[1], pt, 'f', lo, hi, mi, row[7]]) });
+    q.motor.cur = { ...q.motor.cur }; ids.push(q.id);
+  });
+  setsu.day = 6; setsu.races = setsu.races.filter(r => r.day !== 6);
+  const race = setsuRace(6, GP_REAL_FINAL.R, GP_REAL_FINAL.kind, ids, false);
+  const V = venueOf(setsu.venue), e = envRace(V, setsuDayEnv(6), GP_REAL_FINAL.R);
+  race.env = { ...e, ...GP_REAL_FINAL.env, stab: false, laps: 3 };
+  setsu.races.push(race); setsu.realFinal = true;
+  return race;
+}
+// d477 特殊モード（開発版だけ）: the real final with all six on CPU — raced out of sight first, then shown from its log at real speed
+// with the replay's broadcast cameras (自動（中継風）), then the ceremony for the winner and the end roll
+function gpRealFinalWatch() {
+  if (CHAMP_SCREEN.preview || typeof setsuNew !== 'function') return;
+  if (fleet) quitFleet();
+  CHAMP_SCREEN.preview = true; CHAMP_SCREEN.real = true; initAudio();
+  $('pmenu').hidden = true; paused = true;
+  const cv = document.createElement('div'); cv.id = 'rfWait';
+  cv.style.cssText = 'position:fixed;inset:0;z-index:70;background:#05070d;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffe3a0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;text-align:center;transition:opacity 1.2s';
+  cv.innerHTML = `<div style="font-size:min(2.4vw,4vh);letter-spacing:.3em;opacity:.8">第41回 グランプリ</div><div style="font-size:min(6vw,10vh);font-weight:700;letter-spacing:.2em;margin:.2em 0">優勝戦</div>
+    <div style="font-size:min(1.8vw,3vh);opacity:.85;line-height:1.9">${GP_REAL_FINAL.riders.map((r, i) => `${i + 1}号艇　${setsuEsc(r[0])}（${setsuEsc(r[1])}）`).join('<br>')}</div>
+    <div id="rfMsg" style="margin-top:1.4em;font:600 14px/1.4 system-ui,sans-serif;color:#cdd6e6;opacity:.75">レースを準備しています…</div>`;
+  document.body.appendChild(cv);
+  const fail = e => { console.warn('real final', e); cv.remove(); CHAMP_SCREEN.real = false; champPreviewEnd(); };
+  setTimeout(() => {
+    try {
+      for (const e of document.querySelectorAll('#gpDraw3d')) e.remove();
+      const race = gpRealFinalSetup(); setsuRun(race, false); paused = true;
+      const step = () => {
+        if (!CHAMP_SCREEN.preview) return;
+        for (let k = 0; k < 240 && fleet && fleet.setsu && !fleet.resShown; k++) fleetStep(1 / 120);
+        if (fleet && fleet.setsu && !fleet.resShown) return requestAnimationFrame(step);
+        gpRealFinalShow(cv).catch(fail);
+      };
+      requestAnimationFrame(step);
+    } catch (e) { fail(e); }
+  }, 60);
+}
+async function gpRealFinalShow(cv) {
+  $('resBox').hidden = true;
+  const after = () => { CHAMP_SCREEN.real = false; paused = true; $('resBox').hidden = true; if (fleet && fleet.setsu) setsuRaceDone(); };
+  let d = null;
+  try { const R = VR.rec; if (R && R.state === 'RECORDING') { if (R.endT == null) VR.finish('partial', time, '優勝戦'); VR.coast(); }
+    const f = await VR.file(null); if (f && f.blob) d = await rpvParse(f.blob); } catch (e) { d = null; }
+  if (!d || !(window.View3D && !View3D.error)) { cv.remove(); return after(); }
+  rpvStart(d); rpvDisp(true); rpvCamSet('v3:direct'); RPV.rate = 1; RPV.play = true;
+  document.body.classList.add('rpvrec');   // the replay's own buttons out of the way, as in the recording view
+  const tag = document.createElement('div'); tag.id = 'rfTag';
+  tag.style.cssText = 'position:fixed;left:2%;top:3%;z-index:61;color:#fff;font:700 15px/1.4 system-ui,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;letter-spacing:.08em';
+  tag.innerHTML = '第41回グランプリ　優勝戦<br><span style="font-weight:500;font-size:12px;opacity:.8">実際の出走メンバーで再現（全員CPU・ゲーム内のシミュレーション）</span>';
+  document.body.appendChild(tag);
+  const skip = document.createElement('button'); skip.className = 'btn ghost'; skip.textContent = 'セレモニーへ';
+  skip.style.cssText = 'position:fixed;right:2%;bottom:3%;z-index:61'; document.body.appendChild(skip);
+  cv.style.opacity = 0; setTimeout(() => cv.remove(), 1300);
+  let over = false;
+  const end = () => { if (over) return; over = true; tag.remove(); skip.remove(); document.body.classList.remove('rpvrec'); try { rpvClose(); } catch (e) {} after(); };
+  skip.addEventListener('click', end);
+  const t1 = RPV.P.t1;
+  const tick = () => { if (over) return; if (!RPV.on) return end(); if (RPV.t >= t1 - .05) { RPV.play = false; return setTimeout(end, 2500); } RPV.play = true; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
 }
