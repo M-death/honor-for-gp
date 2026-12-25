@@ -13,11 +13,12 @@ $('pmenu').addEventListener('click', e => {
   // click, and a click() on a button whose own click is still being dispatched does nothing (the run sat paused until X)
   // d467 (まえ: スマホでも名前入力の状態から): phones only open the keyboard for a focus() made inside the tap itself, so the
   // GRAND PRIX entry screen opens (and focuses its name field) here, before start()'s awaits
-  if (b.id === 'pmGP' && typeof setsuStart === 'function') {
+  if ((b.id === 'pmGP' || b.id === 'pmQC') && typeof setsuStart === 'function') {
+    const md = b.id === 'pmQC' ? 'qc' : 'gp';   // d478 女子賞金王決定戦も同じ入り方
     // the first-time 持ち方 screen comes first: then the box opens inside its OK tap instead (also a tap → keyboard)
     const early = !(TOUCH_UI && !noSensor() && !calibSeen());
-    if (early) setsuStart('gp');
-    start(() => { beginStart(); paused = true; if (!early) setsuStart('gp'); else if (!$('setsuNewBox').hidden && document.activeElement !== $('setsuName')) try { $('setsuName').focus(); } catch (e) {} });
+    if (early) setsuStart(md);
+    start(() => { beginStart(); paused = true; if (!early) setsuStart(md); else if (!$('setsuNewBox').hidden && document.activeElement !== $('setsuName')) try { $('setsuName').focus(); } catch (e) {} });
     return; }
   start(() => { beginStart(); paused = true; setTimeout(() => b.click(), 0); });
 }, true);

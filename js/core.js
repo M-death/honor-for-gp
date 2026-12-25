@@ -11,7 +11,7 @@ let VR = null;   // 動画用ログ (vlog.js) — null until it loads
 const D2R = Math.PI / 180;
 const $ = id => document.getElementById(id);
 // 版: shown on the start screen and written into the logs. Bump it with every update (dNNN).
-const GAME_VER = 'd477';
+const GAME_VER = 'd479';
 if ($('verTag')) $('verTag').textContent = GAME_VER;
 const cv = $('cv'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
@@ -101,7 +101,7 @@ let VENUE = VENUES_GEO.standard;
 // official paint sheets shipped in the build (hfgp3d/liveries/<id>, hfgp-livery-v1), chosen by id. '' = the venue's own. The trial sets
 // LIVERY.fix (one id per venue, no choice). The id goes into the replay log (header.replayDesign.boat) so the replay paints the same.
 const LIVERY = { key: 'honorGP.livery', pick: '', fix: null,
-  list: { naniwa: 'なにわカラー', naniwa_cat: 'なにわカラー（キャラ模様）', practice: '練習場カラー', omura_gp_gold: '王村GP 金', omura_gp_silver: '王村GP 銀' },
+  list: { naniwa: 'なにわカラー', naniwa_cat: 'なにわカラー（キャラ模様）', practice: '練習場カラー', omura_gp_gold: '王村GP 金', naniwa_qc: 'なにわ 女王決定戦', omura_gp_silver: '王村GP 銀' },
   def: { suminoe: 'naniwa', standard: 'practice', omura: 'practice' } };
 try { LIVERY.pick = localStorage.getItem(LIVERY.key) || ''; } catch (e) {}
 function liveryId(venueId = VENUE.id) {

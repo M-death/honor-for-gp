@@ -1,0 +1,46 @@
+{
+ "schema": "hfgp-livery-v1",
+ "name": "naniwa_qc",
+ "images": {
+  "base": "base.jpg",
+  "gloss": "gloss.jpg",
+  "lane": "lane.png",
+  "base_light": "base_light.jpg"
+ },
+ "paint": {
+  "roughness": 0.142,
+  "coat": 0.85,
+  "coatRoughness": 0.075
+ },
+ "marks": [
+  {
+   "type": "number",
+   "panel": "S",
+   "u": 0.11,
+   "v": 0.317,
+   "height": 0.37,
+   "maxWidth": 0.077,
+   "fill": "laneText"
+  },
+  {
+   "type": "number",
+   "panel": "P",
+   "u": 0.89,
+   "v": 0.317,
+   "height": 0.37,
+   "maxWidth": 0.077,
+   "fill": "laneText"
+  },
+  {
+   "type": "number",
+   "panel": "T",
+   "u": 0.738,
+   "v": 0.679,
+   "height": 0.152,
+   "maxWidth": 0.111,
+   "fill": "#ffffff",
+   "italic": 0.12,
+   "rotate": 16
+  }
+ ]
+}

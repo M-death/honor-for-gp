@@ -16,7 +16,7 @@ export const LANE_COLORS=['#eeeeee','#20242a','#d73533','#2867bd','#e6c128','#20
    clear coat or matte, marks (lane number, surname, fixed text) are drawn per boat into a transparent sheet laid on top.
    The venue picks the sheet (not a setting): なにわ = liveries/naniwa, 練習場 = liveries/practice. 'lane' = no sheet, the
    whole hull in the lane colour (2D view sprites, ghosts take their tint the same way). */
-export const LIVERY_DIRS={naniwa:'liveries/naniwa/',naniwa_cat:'liveries/naniwa_cat/',practice:'liveries/practice/',omura_gp_gold:'liveries/omura_gp_gold/',omura_gp_silver:'liveries/omura_gp_silver/'};   // d452 (まえ 2026-12-14): 尾村GPの金・銀   // d384: + naniwa_cat (replay side, trial period only)
+export const LIVERY_DIRS={naniwa:'liveries/naniwa/',naniwa_cat:'liveries/naniwa_cat/',practice:'liveries/practice/',omura_gp_gold:'liveries/omura_gp_gold/',naniwa_qc:'liveries/naniwa_qc/',omura_gp_silver:'liveries/omura_gp_silver/'};   // d452 (まえ 2026-12-14): 尾村GPの金・銀   // d384: + naniwa_cat (replay side, trial period only)
 const LANE_TEXT=['#111111','#f2f2ee','#f2f2ee','#f2f2ee','#111111','#f2f2ee'];
 // d411 (まえ: 羽美がレースに出る時は自動で羽美のヘルメット): official helmet packs bundled in hfgp3d/helmets/<ID>/ (same ID as the
 // replay's 09_designs/helmets/<ID>/). Only these IDs; no user images. [a-z0-9_]
