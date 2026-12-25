@@ -171,7 +171,7 @@ const WAKE_LINE = { along: 0.4, bumpBase: 0.1 };
 // lines on a straight (かわして走る) costs next to nothing (line 0.3 → 0.08), and on a straight the left-over うねり (no wake there any
 // more) all but stops counting in a race (raceStraight; タイムアタック keeps SWELL.straight, so its times and ranking stay).
 // チルト−0.5 rides a wake a little better (lowTilt: ×(1 − 0.2) per tilt step below 0 → ×0.9 at −0.5), other boats' wakes only.
-const WAKE_STRAIGHT = { line: 0.08, turnYaw: 0.35, bump: 0.4, raceStraight: 0.03, lowTilt: 0.2 };
+const WAKE_STRAIGHT = { line: 0.08, turnYaw: 0.35, bump: 0.4, raceStraight: 0.03, lowTilt: 0 };   // d486: チルトの分は WAKE_RES へ（−0.5 で +10 ＝ 前の ×0.9 と同じ）
 // d394 // 交差: where two boats' wakes cross, the heights add (×add of the weaker) and the peaked water slams the hull (bump × how square
 // they cross) — at any distance, straight or turning.
 const WAKE_X = { add: 0.5, bump: 0.9, straight: 0.6, more: 0.8, cavX: 0.12, cavRate: 3 };
@@ -730,6 +730,22 @@ function cutDrive(b, mem, o, prof, gap, body, free) {
    These are game tuning values, not official racing rules or measured probabilities. */
 const ROAD_FIGHT = { on: true, markR: 35, lean: { calm: 0, normal: 0.04, aggr: 0.1 } };   // d188 道中の横並び: hold the line, lean in (steer per temper)
 const PRIO_ZONE = { firstOnly: true, dumpFree: true };   // d181: the planner keeps the first 1M orderly; after it, racing contact as before
+const NATSU_SASHI = { p: 0.75 };
+// d486 引き波耐性 (まえ 2026-12-26): 合計値 = 選手（平均25、甲斐75）＋ボート（モーター −10〜+10）＋ペラ（−10〜+10）＋チルト（−0.5 で +10、跳ねるほど −、3.0 で −18）＋体重（重いと +、軽いと −）。
+// 効き = 1 − (合計 − 25)/100（25 で今までと同じ、75 で半分）。他艇の引き波・交差波・うねりに掛かる。d485 甲斐の KAI_WAKE はこれに置き換え。
+const WAKE_RES = { base: 25, kai: 75, boat: 10, prop: 10, tiltLow: 20, tiltUp: 6, wtRef: 52, wtK: 0.8, wtMax: 10, min: 0.25, max: 1.5 };
+function wakeHash(a, salt) { let h = (Math.round(a * 1e6) ^ salt) | 0; h = Math.imul(h ^ h >>> 16, 0x45d9f3b); h = Math.imul(h ^ h >>> 16, 0x45d9f3b); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
+function wakeResParts(r) {
+  const W = WAKE_RES, m = r.motor || {}, b = r.b || {};
+  const rider = r.prof && r.prof.wakeRes != null ? r.prof.wakeRes : r.prof && r.prof.kai ? W.kai : r.wakeRes != null ? r.wakeRes : W.base;
+  if (m.wake == null && m.nobi != null) m.wake = Math.round((wakeHash((m.deashi || 1) + (m.nobi || 1) * 3 + (m.mawari || 1) * 7, 0x51ed) * 2 - 1) * W.boat);
+  if (r.propWake == null) r.propWake = m.nobi != null ? Math.round((wakeHash((m.nobi || 1) + (m.deashi || 1) * 5, 0x7a3c ^ (r.no | 0)) * 2 - 1) * W.prop) : 0;
+  const t = b.tilt || 0, tilt = t < 0 ? -t * W.tiltLow : -t * W.tiltUp;
+  const wt = r.body && r.body.rideWt != null ? r.body.rideWt : W.wtRef, wtv = clamp((wt - W.wtRef) * W.wtK, -W.wtMax, W.wtMax);
+  return { rider, boat: m.wake || 0, prop: r.propWake, tilt, weight: wtv, total: rider + (m.wake || 0) + r.propWake + tilt + wtv };
+}
+function wakeMul(r) { return clamp(1 - (wakeResParts(r).total - WAKE_RES.base) / 100, WAKE_RES.min, WAKE_RES.max); }
+const UEDA_PLAY = { wallKai: 0.9, wall: 0.55, sashiWin: 0.35 };   // d484 上田（女王決定戦）   // d480 夏水（女王決定戦）: 差しを選ぶ割合
 const COURSE_CPU = {
  version:'course-v1', readEvery:.20, switchMargin:2.4, holdSeconds:.65,
  predictionSeconds:1.2, attackLeadM:2.5, slotWidthM:6.0, outerMarginM:4.0,
@@ -863,7 +879,7 @@ function makeDriver(prof, trait = {}) {
     const mode = startModeOf(trait);
     mem.stMode = mode;
     const sc = prof.stCls || START_CLASS[prof.name] || START_CLASS.B1;
-    const cf = ((venueOf(VENUE.id).stHard || [])[trait.course - 1] ?? 1) * (prof.wideOut && !trait.slow ? START_COURSE.outSpec : (START_COURSE.by[trait.course - 1] ?? 1.5) * (trait.slow ? 1 : START_COURSE.dash));   // d422 場のスタートの難しさ, コース別 × (まえ: 大村はスタートがインほどやりやすい — 目標物が少なく風向きが変わる)
+    const cf = prof.stFlat ? 1 : ((venueOf(VENUE.id).stHard || [])[trait.course - 1] ?? 1) * (prof.wideOut && !trait.slow ? START_COURSE.outSpec : (START_COURSE.by[trait.course - 1] ?? 1.5) * (trait.slow ? 1 : START_COURSE.dash));   // d422 場のスタートの難しさ, コース別 × (まえ: 大村はスタートがインほどやりやすい — 目標物が少なく風向きが変わる)
     mem.stTarget = START_MODE[mode] + START_TUNE.late + sc.shift + (trait.stShift || 0) + (prof.storm && stormDay() ? prof.storm.st : 0) + START_COURSE.margin * sc.sd * Math.max(0, cf - START_COURSE.by[0]);
     const ge = gauss() * sc.sd * cf * (trait.stSdMul || 1);
     mem.stErr = ge < 0 ? ge * (mode === 'shobu' ? START_TUNE.earlyShobu : START_TUNE.early) : ge;   // a safe start's early misses mostly get caught (放る)
@@ -1214,7 +1230,10 @@ function makeDriver(prof, trait = {}) {
           if (mem.squeeze) plan = 'makuri';   // it squeezed the inside: now go over the top
           else if (mem.kuWon) plan = 'makuri';   // d245: stopped the カド — now its own まくり
           else if (innerAhead < -2.5 && env.stAdv > 0.05 && simRandom() < 0.55 * aggr) plan = 'makuri';
-          else if (outerComing && simRandom() < 0.35) plan = 'wall';
+          // d484 (まえ 2026-12-25 上田: 着を確実に稼ぐ、甲斐のためなら壁になる): 内に甲斐がいて外からまくりが来たら ほぼ必ず壁、ふだんも壁になりやすい
+          else if (outerComing && prof.ueda && env.inner && env.inner.prof && env.inner.prof.kai && simRandom() < UEDA_PLAY.wallKai) plan = 'wall';
+          else if (outerComing && simRandom() < (prof.ueda ? UEDA_PLAY.wall : 0.35)) plan = 'wall';
+          else if (plan === 'sashi' && prof.ueda) plan = simRandom() < UEDA_PLAY.sashiWin ? 'sashiWin' : 'sashiPlace';   // 着取りの差しが多い
           else if (plan === 'sashi') {
             const pWin = ({ TOP: 0.75, A1: 0.65, A2: 0.55, B1: 0.4, B2: 0.3 }[prof.name] ?? 0.45) + (aggr > 1.2 ? 0.15 : aggr < 0.8 ? -0.15 : 0);
             plan = simRandom() < pWin ? 'sashiWin' : 'sashiPlace';
@@ -1255,6 +1274,9 @@ function makeDriver(prof, trait = {}) {
         tactic=cpuChooseFirstMark(b,env,trait,mem);
         if(trait.preferredTactic&&trait.preferredTactic!=='auto')tactic=trait.preferredTactic;
       }
+      // d480 (まえ 2026-12-25) 夏水は差しが得意: 2・3コースは差し、4コースより外は まくりを まくり差しに（1レースに1度決める）
+      if (first && prof.natsu && (trait.course ?? 1) > 1) { if (mem.natsuSashi == null) mem.natsuSashi = simRandom() < NATSU_SASHI.p;
+        if (mem.natsuSashi) tactic = trait.course <= 3 ? 'sashi' : tactic === 'makuri' ? 'makurisashi' : tactic; }
       // d438 速水: 2・3コースは差し、外からは まくらずに まくり差し（内を突く）
       if (first && HAYAMI.on && prof.hayami && (trait.course ?? 1) > 1) tactic = trait.course <= 3 ? 'sashiWin' : /sashi/i.test(tactic) ? tactic : 'makurisashi';
       if(lab.active){
@@ -2249,8 +2271,8 @@ function applyCourse(r, course, slow, kado, okoshi) {
   const tEff = r.skill ? tMap[clamp(Math.round({ calm: 0, normal: 1, aggr: 2 }[r.temper] + (aff - 50) / 22), 0, 2)] : r.temper;
   const rT = r.temper; r.temper = tEff;
   r.trait = { cpuMode:mode,contactMode:mode===COURSE_CPU.version?'priority':'normal',dumpOk:true,squeezeMode:mode===COURSE_CPU.version?'lead':'legacy',course, laneY, tactic, slow, kado, okoshi, temper: r.temper, lineOff: simRandom() * 2.5, dump: TEMPER[r.temper].dump, care: TEMPER[r.temper].care,
-              tsuke: ({ TOP: 0.8, A1: 0.7, A2: 0.55, B1: 0.35, B2: 0.2 }[r.prof.name] || 0.4) + (r.temper === 'aggr' ? 0.15 : 0),
-              pushMul: { calm: 0.5, normal: 1, aggr: 1.6 }[r.temper], flyRisk: r.prof.flyRisk ?? (RISK[r.prof.name] || RISK.B1).fly,
+              tsuke: ({ TOP: 0.8, A1: 0.7, A2: 0.55, B1: 0.35, B2: 0.2 }[r.prof.name] || 0.4) + (r.temper === 'aggr' ? 0.15 : 0) + (r.prof.mitsuki && typeof QC_MITSUKI !== 'undefined' ? QC_MITSUKI.tsuke : 0),
+              pushMul: r.prof.mitsuki && typeof QC_MITSUKI !== 'undefined' ? QC_MITSUKI.pushMul : { calm: 0.5, normal: 1, aggr: 1.6 }[r.temper], flyRisk: r.prof.flyRisk ?? (RISK[r.prof.name] || RISK.B1).fly,
               aff, stSdMul: 1.25 - aff / 200, affGrip: 1 + (aff - 50) * 0.0004 };
   r.temper = rT;   // the rider's own nature stays; the race's mood is in trait.temper
   if (r.prof.trait) Object.assign(r.trait, r.prof.trait);   // d203: a named rider's own ways
@@ -3174,9 +3196,11 @@ const RACE_CLS = [['', 'おまかせ'], ['3', 'B2'], ['2', 'B1'], ['1', 'A2'], [
 // d440 (まえ 2026-12-12: 公開しない開発用に、GPモードの走りと同じ6艇レース): GPクラスのCPU と 宇城 速水（GP）— dev builds only (venueDevOn), with a top motor
 const RACE_CLS_DEV = [['gp', 'GP（開発用）'], ['gp:hayami', '宇城 速水（GP・開発用）']];
 const RACE_GP = { motorDraws: 3 };   // a GP motor: the best of 3 draws for each of 出足・伸び・回り足 (GPモード only hands out the top machines)
-const raceGpOn = () => typeof venueDevOn === 'function' && venueDevOn();
+const raceGpOn = () => typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura');   // d488: closed with the GPモード
 let raceCfg = { no: 1, start: 'pit', tilt: -0.5, cls: [null, null, null, null, null, null], venue: null };   // d236 venue: null = the menu's コース
 try { const c = JSON.parse(localStorage.getItem('honorGP.raceCfg') || 'null'); if (c && c.no >= 1 && c.no <= 6 && Array.isArray(c.cls)) raceCfg = Object.assign(raceCfg, c); } catch (e) {}
+if (raceCfg.venue && !venueAllowed(raceCfg.venue)) raceCfg.venue = 'standard';   // d488: a closed course left over from the last race
+if (!raceGpOn()) raceCfg.cls = raceCfg.cls.map(c => c === 'gp' || c === 'gp:hayami' ? null : c);
 function raceModeRows(cfg, fixed) {
   const rows = newRows(fixed);
   for (const r of rows) {
@@ -3322,6 +3346,7 @@ function fleetStep(dt, playerInput) {
   if (fleet.raceOn) swellStep(fleet.boats.filter(r => !r.gone).map(r => r.b), time, dt);   // d309 うねり
   for (const r of fleet.boats) {
     setWake(r.b, wakeAt(r.b.x, r.b.y, r.wakesOthers, time), r.st != null && fleet.raceOn ? swellAt(r.b.x, r.b.y, time) : 0);
+    { const wm = wakeMul(r); if (wm !== 1) { r.b.inWake *= wm; r.b.wakeBump *= wm; } }   // d486 引き波耐性
     // 波: the day's chop under every hull (a rough-riding boat feels it more; 安定板 takes the edge off it)
     const zr = r.st != null && roughOf();   // 2M の荒れ: once the boat is racing (the 待機行動 near 2M is left alone)
     const wi = waterEnv ? waveInfo(r.b.x, r.b.y) : null;

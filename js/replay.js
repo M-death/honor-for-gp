@@ -89,7 +89,7 @@ function rpvStart(d) {
   for (const o of RPV.saved.ov) o.hidden = true;
   RPV.P = P; RPV.t = P.t0; RPV.play = true; RPV.on = true; RPV.rate = +$('rpvRate').value || 1;
   fleet = { replay: true, boats: P.rows, rank: P.rows.slice(), focus: P.playerNo || (P.rows[0] && P.rows[0].no), entry: false, pitMode: P.pit, order: [], setsu: null, raceCfg: null };
-  { const v = d.header && d.header.venue; setVenue(v && VENUES_GEO[v.venueId] ? v.venueId : 'standard', false); }   // d236: the log's course (no venueId = the old 練習コース)
+  { const v = d.header && d.header.venue; setVenue(v && VENUES_GEO[v.venueId] ? v.venueId : 'standard', false, true); }   // d236: the log's course (no venueId = the old 練習コース)
   waterEnv = P.env; todMode = P.night ? 'night' : P.evening ? 'evening' : 'day';
   running = true; paused = false;
   document.body.classList.add('replaying'); $('rpv').hidden = false;

@@ -163,7 +163,8 @@ const setsuHasMe = r => r.entries.includes(setsuMe().id);
 // 各足 = motor + the prop on it (+ my own 仮 re-hammering toward 出足型/伸び型)
 function setsuFeet(q) {
   const mo = q.motor, c = mo.cur, pr = mo.prop || { low: 0, mid: 0, top: 0 }, my = q.player ? (SETSU.props[q.prop] || SETSU.props.bal) : { low: 0, mid: 0, top: 0 };
-  return { low: c.low + pr.low + my.low, mid: c.mid + pr.mid + my.mid, top: c.top + pr.top + my.top };
+  const ue = q.named === 'ueda' && typeof setsuIsQC === 'function' && setsuIsQC() ? QC_UEDA.prop : { low: 0, mid: 0, top: 0 };   // d483 上田のペラ
+  return { low: c.low + pr.low + my.low + ue.low, mid: c.mid + pr.mid + my.mid + ue.mid, top: c.top + pr.top + my.top + ue.top };
 }
 // the machine as the engine sees it. noisy: this race's spread (安定性); env: today's water/air
 function setsuMotor(q, env, noisy) {
@@ -643,6 +644,7 @@ function setsuNextDay() {
   { const me = setsuMe(); if (me) me.form = Math.round(clamp(me.form == null ? 50 + gauss() * 18 : me.form * 0.5 + 25 + gauss() * 16, 5, 95)); }   // 調子（仮）: drifts day to day
   // 整備 overnight (AP later)
   for (const q of setsu.racers) if (q.named && GP.seibi[q.named]) gpSeibi(q, GP.seibi[q.named]);
+  if (setsuIsQC()) for (const q of setsu.racers) if (q.named === 'mitsuki') qcMitsukiSeibi(q, setsu.day);
   setsuPre = null; setsuTab = 'ban'; setsuSave(); setsuRender();   // d182: these had slipped into the comment above, so 翌日へ moved the day without redrawing or saving it
 }
 // d455 (まえ 2026-12-14: グランプリもピット離れを省略するモード、非公開開発版のみ): GP・GPシリーズのレースを
@@ -853,7 +855,7 @@ function setsuNameUi(gp) {
 }
 function setsuStart(mode = 'setsu') {
   setsuMode = mode; const qc = mode === 'qc', gp = mode === 'gp' || qc;
-  const sv = setsuLoad(), saved = sv && (gp ? sv.grade === mode : !['gp', 'qc'].includes(sv.grade)) ? sv : null;
+  const sv = setsuLoad(), saved = sv && (gp ? sv.grade === mode : !['gp', 'qc'].includes(sv.grade)) && !(sv.grade === 'gps' && !venueAllowed('omura')) ? sv : null;   // d488: GPシリーズ is closed with 王村
   $('setsuResume').hidden = !saved;
   $('setsuNewH').innerHTML = qc ? '<small>期間限定</small>女子賞金王決定戦' : gp ? '<small>期間限定</small>GRAND PRIX' : '<small>節間モード</small>6日間の開催に参加';
   $('setsuNewP').textContent = qc ? '開催3日目から。女子賞金上位12人が3日間のトライアル（3〜5日目、毎日 11R・12R の2レース、1日1走）で得点を競い、上位6人が最終日12Rの女王決定戦へ。賞金順位を選んで出場します（1・6・7・9・12位は固定の選手）。会場はなにわ競艇場のナイター。' : gp ? '賞金上位18人によるトライアル1st・2nd、そしてグランプリ優勝戦へ。賞金順位を選んで出場します（18位は宇城 速水）。シリーズ戦も同時開催。' : '前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。';
@@ -949,7 +951,25 @@ const setsuDayJa = d => (setsuIsGPS() ? gpEv().dayJaS : setsuIsGP() ? gpEv().day
 // the GPクラス: the 記念 CPU (race.js KINEN) sharpened a notch — surer start, tighter to the buoy, quicker to read
 function gpProf() { const k = DRIVERS.find(d => d.kinen); return { ...k, gp: true, gap: 2.6, grip: 1.06, react: 11, stCls: { shift: -0.012, sd: 0.022, dent: 0.02 } }; }
 // d478 (まえ 2026-12-25: 女子の強さは 記念クラスと A1★トップの混合): 賞金1〜6位と固定メンバー（瑞月・甲斐・上田・夏水）は記念クラス、他の架空（8・10・11位）は A1★トップ
-const qcProf = q => q.gpRank <= 6 || q.qcNamed ? { ...DRIVERS.find(d => d.kinen) } : profFor('TOP', q.skill);
+// d479 (まえ 2026-12-25 瑞月＝現・最強クイーン): 圧倒的な整備力 — 素性の良し悪しに関係なく日ごとに調子を上げ（3日目 40%・4日目 65%・5日目 85% まで素性との差を詰める）、
+// 最終日は素性を完全に引き出したうえで限界を超えた +10（0〜100 の尺度で1割）。走りは GPクラス＋攻撃的（ぶつけてでも割って入る、ツケマイ・まくり差しも多彩）
+const QC_MITSUKI = { frac: [0, 0.4, 0.65, 0.85], over: 10, pushMul: 2.1, tsuke: 0.35 };
+function qcMitsukiSeibi(q, d) {
+  const m = q.motor; if (!m || !m.cur || !m.cap) return;
+  for (const k of ['low', 'mid', 'top']) {
+    const goal = d >= setsuDays() ? m.cap[k] + QC_MITSUKI.over : m.cur[k] + (m.cap[k] - m.cur[k]) * (QC_MITSUKI.frac[d] || 0);
+    if (goal > m.cur[k]) { if (m.ev) m.ev[k] += (goal - m.cur[k]) * 0.8; m.cur[k] = goal; }
+  }
+}
+// d480 (まえ 2026-12-25 夏水: オーソドックス、可もなく不可もなく、差しは得意): 記念クラスそのまま＋1周1Mで差しを選びやすい（race.js NATSU_SASHI）
+// d482 (まえ 2026-12-25 甲斐: ターン速度重視、アクロバティックな身体さばきで鋭角ターンを全速に近いスピードで、事故も多い、前付けする):
+// 記念クラス＋旋回の握り・ライン・ターン中のレバーを上げる、事故の当たり（hazMul）は B1 並み、志向は イン（前付け）
+const QC_KAI = { grip: 1.085, line: 14.6, turnThr: 1.04, lean: 1.06, hazMul: 1.0 };
+// d483 (まえ 2026-12-25 上田: 分析力で勝つ — 全艇の位置を俯瞰して動きを読み切る、スタートはどんな状況でも一定で誤差が驚くほど少ない、
+// ペラ調整が上手い（瑞月とは違う形で引き出す）、理論派で立ち上がりが速い、長身を生かしたダイナミックなターン):
+// 記念＋反応（読み）・先読み距離・ふらつき小、ST の誤差はコースで広がらず小さい（stFlat）、立ち上がり（up）、傾け（lean）、ペラは前検日から 出足+6・回り足+5・伸び+2
+const QC_UEDA = { react: 12.5, look0: 23, lookK: 1.05, wobble: 0.004, up: 1.06, lean: 1.05, stCls: { shift: -0.015, sd: 0.008, dent: 0.004 }, stFlat: true, prop: { low: 6, mid: 5, top: 2 } };
+const qcProf = q => q.named === 'ueda' ? (({ prop, ...p }) => ({ ...DRIVERS.find(d => d.kinen), ...p, ueda: true }))(QC_UEDA) : q.named === 'kai' ? { ...DRIVERS.find(d => d.kinen), ...QC_KAI, kai: true } : q.named === 'mitsuki' ? { ...gpProf(), mitsuki: true } : q.named === 'natsu' ? { ...DRIVERS.find(d => d.kinen), natsu: true } : q.gpRank <= 6 || q.qcNamed ? { ...DRIVERS.find(d => d.kinen) } : profFor('TOP', q.skill);
 const setsuProf = q => q.named === 'umi' && NAMED_BY('umi') ? NAMED_BY('umi').prof : q.gp && !q.player && setsuIsQC() ? qcProf(q) : q.gp && !q.player ? (q.named === 'hayami' ? { ...gpProf(), hayami: true } : q.real ? gpRealProf(q) : gpProf()) : profFor(q.cls, q.player ? null : q.skill);
 // d477: a real rider of the GP final — the GPクラス with his own start (his average ST against the GP's ~.12)
 function gpRealProf(q) { const p = gpProf(); return { ...p, stCls: { ...p.stCls, shift: p.stCls.shift + (q.real.st - 0.12) } }; }
@@ -1301,9 +1321,9 @@ async function gpRealFinalShow(cv) {
 const QC = { trial: 12, total: 12, final: '女王決定戦', trialKind: 'トライアル',
   p1: [[2, 3, 6, 7, 10, 11], [1, 4, 5, 8, 9, 12]],   // 11R / 12R, 枠 = 賞金順
   // まえ 2026-12-25: 1・6・7・9・12位は固定のネームド、他は個性なしの架空（プレイヤーはこの7人の枠から選んで代わりに出る）
-  named: { 1: { name: '湖上 瑞月', height: 165, weight: 47, branch: '群馬' }, 6: { name: '甲斐 クリス', height: 165, weight: 48 },
-           7: { name: '上田 勝子', height: 168, weight: 50 }, 9: { name: '瀬戸内 羽美', named: 'umi', height: 145, weight: 41, branch: '岡山' },
-           12: { name: '宇城 夏水', height: 158, weight: 46, branch: '福岡' } },
+  named: { 1: { name: '湖上 瑞月', named: 'mitsuki', height: 165, weight: 47, branch: '群馬' }, 6: { name: '甲斐 クリス', named: 'kai', height: 165, weight: 48 },
+           7: { name: '上田 勝子', named: 'ueda', height: 168, weight: 50 }, 9: { name: '瀬戸内 羽美', named: 'umi', height: 145, weight: 41, branch: '岡山' },
+           12: { name: '宇城 夏水', named: 'natsu', height: 158, weight: 46, branch: '福岡' } },
   cast: [{ name: '北条 綾乃', branch: '静岡', age: 34, height: 160 }, { name: '真壁 紗季', branch: '福岡', age: 31, height: 157 },
          { name: '神崎 遥', branch: '大阪', age: 29, height: 159 }, { name: '水城 千尋', branch: '香川', age: 36, height: 156 },
          { name: '早乙女 凛', branch: '埼玉', age: 27, height: 161 }, { name: '朝比奈 菜摘', branch: '愛知', age: 33, height: 155 },
@@ -1326,7 +1346,7 @@ function setsuNewQC(name, opt = {}) {
     const player = rk === P, nd = QC.named[rk], gp = rk <= QC.trial, fx = gp && !nd ? QC.cast[ci++] : null;
     const q = { id: racers.length, name: player ? (name || 'あなた') : nd ? nd.name : fx ? fx.name : nm(), cls: 'TOP', player, gp, gpRank: rk, named: nd && !player ? nd.named || null : null, qcNamed: !!nd && !player,
       sex: 'f', height: player && opt.height ? clamp(Math.round(+opt.height), 140, 180) : nd ? nd.height : fx ? fx.height : heightDraw('f'), branch: nd ? nd.branch : fx ? fx.branch : undefined, age: fx ? fx.age : undefined,
-      temper: player ? 'normal' : pickW([['calm', 3], ['normal', 5], ['aggr', 2]]), pref: 'waku', runs: [], excl: false, tilt: -0.5, prop: 'bal' };
+      temper: player ? 'normal' : nd && nd.named === 'mitsuki' ? 'aggr' : nd && nd.named === 'ueda' ? 'calm' : pickW([['calm', 3], ['normal', 5], ['aggr', 2]]), pref: nd && nd.named === 'kai' && !player ? 'in' : 'waku', runs: [], excl: false, tilt: -0.5, prop: 'bal' };
     q.weight = player && opt.weight ? clamp(+opt.weight, 40, 60) : nd && nd.weight ? nd.weight : weightDraw('f', q.height);
     q.skill = setsuSkillDraw('TOP', q.pref, player);
     if (gp && !player) for (const k of ['start', 'turn', 'judge']) q.skill[k] = Math.round(clamp(q.skill[k] + 3, 5, 98));

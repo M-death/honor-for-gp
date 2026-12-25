@@ -1867,6 +1867,7 @@ const btn = document.createElement('button'); btn.className = 'pill'; btn.id = '
 btn.addEventListener('click', e => { e.stopPropagation(); if (typeof viewCycle === 'function') viewCycle(1); pillText(); btn.blur(); });
 // d384: ボートの塗装 (settings) — official sheets only (core.js LIVERY); the trial fixes it per version (LIVERY.fix, no row)
 { const ls = document.getElementById('liverySel');
+  if (ls && !venueAllowed('omura')) for (const o of [...ls.options]) if (/^omura_/.test(o.value)) o.remove();   // d488
   if (ls) { ls.value = LIVERY.list[LIVERY.pick] ? LIVERY.pick : '';
     ls.addEventListener('change', () => { LIVERY.pick = ls.value; try { localStorage.setItem(LIVERY.key, ls.value); } catch (e) {}
       for (const a of actors.values()) if (a.setLivery && a.livery && a.livery !== 'lane') a.setLivery(liveryId(), a.livName || ''); }); } }
