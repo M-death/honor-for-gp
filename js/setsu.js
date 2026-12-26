@@ -214,7 +214,7 @@ function setsuRows(race, ride = false) {
              body: { sex: q.sex, height: q.height || SETSU.body.ref, weight: q.weight, rideWt: setsuEffWt(q) },
              helmet: q.named && (GP.helmet[q.named] || (NAMED_BY(q.named) || {}).helmet) || null,
              boatLivery: setsuIsQC() ? 'naniwa_qc' : setsuIsGP() ? (q.gp ? 'omura_gp_gold' : 'omura_gp_silver') : null };   // d478: 女王決定戦はまえ作の naniwa_qc   // d452 (まえ 2026-12-14): GP組（賞金18位まで）は金、シリーズ組は銀   // d444 (まえ: 速水は専用ヘルメット): official helmet by the named rider
-  }).map(r => { const q = r && setsu.racers[r.sid]; if (r && setsuIsQC()) r.holdV = true; if (q && q.named === 'umi' && NAMED_BY('umi') && !(ride && q.player)) namedRow(r, setsuIsQC() ? { ...NAMED_BY('umi'), prof: qcUmiProf(), ...(QC_UMI.on && QC_UMI.lowK != null ? { motorLowK: QC_UMI.lowK } : null) } : NAMED_BY('umi'), false); if (r && r.holdV && q && q.named === 'umi' && !q.player && QC_UMI.on) r.tiltLowK = QC_UMI.tiltLow; return r; }).filter(Boolean);   // d478: QCの羽美は本人の走り（引いてダッシュ）
+  }).map(r => { const q = r && setsu.racers[r.sid]; if (r && setsuIsQC()) r.holdV = true; if (q && q.named === 'umi' && NAMED_BY('umi') && !(ride && q.player)) namedRow(r, setsuIsQC() ? { ...NAMED_BY('umi'), prof: qcUmiProf(), ...(QC_UMI.on && QC_UMI.lowK != null ? { motorLowK: QC_UMI.lowK } : null) } : NAMED_BY('umi'), false); if (r && r.holdV && q && q.named === 'umi' && !q.player && QC_UMI.on) r.tiltLowK = QC_UMI.tiltLow; if (r && q && setsuIsQC()) r.prof = { ...r.prof, tag: qcRankJa(q) }; return r; }).filter(Boolean);   // d478: QCの羽美は本人の走り（引いてダッシュ）
 }
 // instant result: Plackett–Luce on course × skill × machine, with the odd フライング and 転覆
 function setsuQuick(race, omakase) {
@@ -644,7 +644,7 @@ function setsuNextDay() {
   { const me = setsuMe(); if (me) me.form = Math.round(clamp(me.form == null ? 50 + gauss() * 18 : me.form * 0.5 + 25 + gauss() * 16, 5, 95)); }   // 調子（仮）: drifts day to day
   // 整備 overnight (AP later)
   for (const q of setsu.racers) if (q.named && GP.seibi[q.named]) gpSeibi(q, GP.seibi[q.named]);
-  if (setsuIsQC()) for (const q of setsu.racers) if (q.named === 'mitsuki') qcMitsukiSeibi(q, setsu.day);
+  if (setsuIsQC()) for (const q of setsu.racers) qcSeibi(q, setsu.day);
   setsuPre = null; setsuTab = 'ban'; setsuSave(); setsuRender();   // d182: these had slipped into the comment above, so 翌日へ moved the day without redrawing or saving it
 }
 // d455 (まえ 2026-12-14: グランプリもピット離れを省略するモード、非公開開発版のみ): GP・GPシリーズのレースを
@@ -719,6 +719,8 @@ function setsuSkipWatch() {
 
 /* ---- screen ---- */
 const setsuClsJa = c => c === 'TOP' ? 'A1★' : c;
+const qcRankJa = q => q.rankTag || `賞金${q.gpRank}位`;   // d506 (まえ 2026-12-26: カテゴリーは表示しない、かわりにランキング)
+const setsuTagJa = q => setsuIsQC() ? qcRankJa(q) : setsuClsJa(q.cls);
 const setsuEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const setsuMotorTag = q => q.motor.rank === 1 ? `<b style="color:#ffb02e">★${q.motorNo}</b>` : q.motor.rank <= 6 ? `<b style="color:#ffb02e">${q.motorNo}</b>` : String(q.motorNo);
 const setsuMark = (x) => x.mark ? x.mark : x.place ? String(x.place) : '-';
@@ -729,16 +731,16 @@ function setsuRaceTable(race) {
     const q = setsu.racers[id];
     const run = res ? q.runs.find(x => x.day === race.day && x.R === race.R) : null;
     const st = res && res.st[id] != null ? (res.st[id] < 0 ? 'F' + (-res.st[id]).toFixed(2).slice(1) : res.st[id].toFixed(2).replace(/^0/, '')) : '';
-    return `<tr class="${q.player ? 'me' : ''}"><td>${setsuChip(i)}</td><td class="nm">${setsuEsc(q.name)}<small> ${q.sex === 'f' ? '♀' : ''}${q.height ? q.height + 'cm ' : ''}${setsuEffWt(q)}kg${setsuBestCourse(q) ? ` 得意${setsuBestCourse(q)}c` : ''}</small></td><td>${setsuClsJa(q.cls)}</td><td class="num">${setsuRateFor(q, race).toFixed(2)}</td><td class="num">${setsuMotorTag(q)}<small>(${q.motor.m2}%)</small> <small>${['low', 'mid', 'top'].map(k => setsuEvMark(setsuEv(q, k))).join('')}</small></td><td class="num pl">${run ? setsuMark(run) : ''}</td><td class="num">${st}</td></tr>`;
+    return `<tr class="${q.player ? 'me' : ''}"><td>${setsuChip(i)}</td><td class="nm">${setsuEsc(q.name)}<small> ${q.sex === 'f' ? '♀' : ''}${q.height ? q.height + 'cm ' : ''}${setsuEffWt(q)}kg${setsuBestCourse(q) ? ` 得意${setsuBestCourse(q)}c` : ''}</small></td><td${setsuIsQC() ? ' style="white-space:nowrap"' : ''}>${setsuIsQC() ? q.gpRank + '位' : setsuClsJa(q.cls)}</td><td class="num">${setsuRateFor(q, race).toFixed(2)}</td><td class="num">${setsuMotorTag(q)}<small>(${q.motor.m2}%)</small> <small>${['low', 'mid', 'top'].map(k => setsuEvMark(setsuEv(q, k))).join('')}</small></td><td class="num pl">${run ? setsuMark(run) : ''}</td><td class="num">${st}</td></tr>`;
   }).join('');
-  return `<table class="race st"><thead><tr><th>枠</th><th>選手</th><th>級</th><th>得点率</th><th>モーター<small>(2連率) 出回伸</small></th><th>着</th><th>ST</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="race st"><thead><tr><th>枠</th><th>選手</th><th>${setsuIsQC() ? '賞金' : '級'}</th><th>得点率</th><th>モーター<small>(2連率) 出回伸</small></th><th>着</th><th>ST</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function setsuRender() {
   if (!setsu) return;
   champCheck();
   const me = setsuMe(), st = setsuStandings(), myRank = st.indexOf(me) + 1;
   const d = setsu.day;
-  $('setsuTitle').innerHTML = `<small>${setsu.grade === 'qcs' ? `女子賞金王シリーズ（賞金${me.gpRank}位）` : setsuIsQC() ? `女子賞金王決定戦（賞金${me.gpRank}位）` : setsuIsGPS() ? `GPシリーズ（賞金${me.gpRank}位）` : setsuIsGP() ? `グランプリ（賞金${me.gpRank}位）` : setsu.grade === 'sg' ? 'SG競走' : '一般戦'} ・ ${setsuEsc(me.name)}（${setsuClsJa(me.cls)}）</small>${setsuDayJa(d)}`;
+  $('setsuTitle').innerHTML = `<small>${setsu.grade === 'qcs' ? `クイーンズグランプリシリーズ（賞金${me.gpRank}位）` : setsuIsQC() ? `クイーンズグランプリ（賞金${me.gpRank}位）` : setsuIsGPS() ? `GPシリーズ（賞金${me.gpRank}位）` : setsuIsGP() ? `グランプリ（賞金${me.gpRank}位）` : setsu.grade === 'sg' ? 'SG競走' : '一般戦'} ・ ${setsuEsc(me.name)}${setsuIsQC() ? '' : `（${setsuClsJa(me.cls)}）`}</small>${setsuDayJa(d)}`;
   $('setsuMeLine').textContent = d === 0 ? `モーター ${me.motorNo}号機（2連率 ${me.motor.m2}%）・ボート ${me.boatNo}号艇`
     : (setsuIsGP() ? gpMeLine(me) : `得点率 ${setsuRate(me).toFixed(2)}（${me.excl ? '賞典除外' : myRank + '位/48'}）  `) + me.runs.map(setsuMark).join(' ');
   for (const b of document.querySelectorAll('#setsuTabs button')) b.classList.toggle('on', b.dataset.t === setsuTab && !setsuPre);
@@ -752,7 +754,7 @@ function setsuRender() {
   } else if (setsuTab === 'ban') {
     h += setsuPitSkipHtml();
     if (gpDrawRace()) h += gpDrawHtml();
-    else if (d === 0 && setsuIsGP() && me.gp) h += gpGaraHtml();
+    else if (d === 0 && setsuIsGP() && me.gp) h += gpGaraHtml() + (setsuIsQC() ? qcCastHtml(setsu.racers) : '');
     else if (d === 0) h += `<p class="setsu-h">前検日：モーター・ボートの抽選</p><p>あなたは <b>${me.motorNo}号機</b>（2連率 ${me.motor.m2}%）、<b>${me.boatNo}号艇</b>を引きました。「整備」でチルトとペラを決めて、初日へ進みます。</p>` + setsuMotorLine(me) + `<p>上位機の行き先：${setsu.racers.filter(q => q.motor.rank <= 6).sort((x, y) => x.motor.rank - y.motor.rank).map(q => `${setsuMotorTag(q)}(${q.motor.m2}%) ${setsuEsc(q.name)}`).join('、') || 'なし'}</p>` + `<p>開催：${(SETSU.season[setsu.season] || SETSU.season.spring).ja}${({ mid: '・ミッドナイト', morning: '・モーニング' })[setsu.night] || (setsu.night ? '・ナイター' : '')}・${venueOf(setsu.venue).name}・水質 ${venueOf(setsu.venue).water}${venueOf(setsu.venue).tide.amp > 0 ? '（潮の満ち引きあり）' : ''}。風は日によって強弱があり、1日に何度か向きが変わります。</p>`;
     else for (const race of setsuToday()) {
       const mine = setsuHasMe(race);
@@ -761,7 +763,7 @@ function setsuRender() {
     }
     if (d === setsuDays() && done) {
       const c = setsu.racers[setsu.champ];
-      h = `<p class="setsu-h">優勝 ${c ? setsuEsc(c.name) + '（' + setsuClsJa(c.cls) + '）' : '—'}${c && c.player ? ' — おめでとう！' : ''}</p>` + setsuSummary() + (() => { const f = setsu.races.find(r => r.kind === '優勝戦' || r.kind === (setsuIsGPS() ? 'シリーズ優勝戦' : gpFinalKind())); return f ? `<div class="setsu-r mine"><div class="setsu-rh"><b>${f.R}R</b> ${f.kind}</div>${setsuRaceTable(f)}</div>` : ''; })() + h;
+      h = `<p class="setsu-h">優勝 ${c ? setsuEsc(c.name) + '（' + setsuTagJa(c) + '）' : '—'}${c && c.player ? ' — おめでとう！' : ''}</p>` + setsuSummary() + (() => { const f = setsu.races.find(r => r.kind === '優勝戦' || r.kind === (setsuIsGPS() ? 'シリーズ優勝戦' : gpFinalKind())); return f ? `<div class="setsu-r mine"><div class="setsu-rh"><b>${f.R}R</b> ${f.kind}</div>${setsuRaceTable(f)}</div>` : ''; })() + h;
     }
   } else if (setsuTab === 'rank' && setsuIsGP()) {
     h += setsuIsQC() ? qcStandHtml() : gpStandHtml();
@@ -782,7 +784,7 @@ function setsuRender() {
 }
 function setsuMotorLine(q) {
   const mo = q.motor, bt = q.boat || {}, adj = setsuAdjWt(q);
-  const rk = mo.qc ? `女王決定戦使用モーター12機中 ${mo.rank}位` : mo.real ? `${mo.gpRk ? `${mo.rank <= 18 ? 'GP' : 'シリーズ'}使用モーター ${mo.rank}位・ランク${mo.gpRk}` : `2連率 場内${mo.rank}位/${OMURA_MOTORS.length}`}（場内評価 ${mo.evRank}位・${mo.pts}点・調子${({ u: '↗', f: '→', d: '↘' })[mo.trend]}）` : mo.rank === 1 ? '★エース機（2連率 場内1位）' : mo.rank <= 6 ? `上位機（2連率 場内${mo.rank}位）` : `2連率 場内${mo.rank}位/60`;
+  const rk = mo.qc ? `QG使用モーター12機中 ${mo.rank}位` : mo.real ? `${mo.gpRk ? `${mo.rank <= 18 ? 'GP' : 'シリーズ'}使用モーター ${mo.rank}位・ランク${mo.gpRk}` : `2連率 場内${mo.rank}位/${OMURA_MOTORS.length}`}（場内評価 ${mo.evRank}位・${mo.pts}点・調子${({ u: '↗', f: '→', d: '↘' })[mo.trend]}）` : mo.rank === 1 ? '★エース機（2連率 場内1位）' : mo.rank <= 6 ? `上位機（2連率 場内${mo.rank}位）` : `2連率 場内${mo.rank}位/60`;
   return `<p>モーター ${q.motorNo}号機 2連率 ${mo.real ? mo.m2x.toFixed(mo.gpRk ? 2 : 1) : mo.m2}% ・ ${rk}<br>`
     + `記者評価：出足 ${setsuEvMark(setsuEv(q, 'low'))} ・ 回り足 ${setsuEvMark(setsuEv(q, 'mid'))} ・ 伸び ${setsuEvMark(setsuEv(q, 'top'))}（◎上位 ○やや上 －並 △やや下 ×下位。あくまで外からの見立て）<br>`
     + `ボート ${q.boatNo}号艇 2連率 ${bt.m2 ?? '—'}%<br>`
@@ -818,14 +820,15 @@ function wireSetsuBody() {
 let setsuMode = 'setsu';
 // d478: the 賞金順位 list — GP 1〜17位, QC the fictional slots (1・6・7・9・12位 are fixed riders)
 let qcRankSaved = null;
+const qcWho = rk => QC.named[rk] || QC.cast.find(c => c.rank === rk);
 function qcRankOpts(qc) {
   const sel = $('setsuGpRank'); if (!sel) return;
   if (qcRankSaved == null) qcRankSaved = sel.innerHTML;
   const want = qc ? 'qc' : 'gp'; if (sel.dataset.mode === want) return; sel.dataset.mode = want;
   if (!qc) { sel.innerHTML = qcRankSaved; return; }
   const at = r => `トライアル初日 ${QC.p1[0].includes(r) ? '11R' : '12R'} ${(QC.p1[0].includes(r) ? QC.p1[0] : QC.p1[1]).indexOf(r) + 1}号艇`;
-  const op = (r, n) => `<option value="${r}">${r}位${n ? ' ' + n : ''}（${at(r)}）</option>`;
-  sel.innerHTML = `<optgroup label="ネームドになって出場">${Object.keys(QC.asNamed).map(r => op(+r, QC.named[r].name)).join('')}</optgroup><optgroup label="自分の選手で出場">${QC.ranks.map(r => op(r, '自分の選手')).join('')}</optgroup>`;
+  // d507 (まえ 2026-12-26): the ranking is the character select — all twelve in order, 瑞月 shown but not to be picked
+  sel.innerHTML = Array.from({ length: QC.total }, (_, i) => i + 1).map(r => r === 1 ? `<option disabled>1位 ${QC.named[1].name}（選べません）</option>` : `<option value="${r}">${r}位 ${qcWho(r).name}（${at(r)}）</option>`).join('');
   sel.value = String(QC.ranks[0]);
 }
 function setsuSync() {
@@ -838,13 +841,16 @@ function setsuSync() {
   if (gp && !qc && sx.value === 'f') { sx.value = 'm'; $('setsuWt').value = '53'; }
   if (qc && sx.value !== 'f') { sx.value = 'f'; $('setsuWt').value = '48'; }   // d478 女子賞金王決定戦は女子だけ
   // d489: riding as a named rider — her name and body are hers, so those boxes go; a line says what she brings
-  const nd = qc ? QC.named[+$('setsuGpRank').value] : null, L = $('setsuGpRankL');
-  for (const l of [$('setsuName').closest('label'), sx.parentElement]) { l.hidden = !!nd; l.style.display = nd ? 'none' : ''; }
+  // d507: the other seven too are characters to ride as; their name (only) can be changed in the next box
+  const rk = qc ? +$('setsuGpRank').value : 0, nd = qc ? QC.named[rk] : null, who = qc ? qcWho(rk) : null, L = $('setsuGpRankL'), nmI = $('setsuName');
+  for (const [l, off] of [[nmI.closest('label'), !!nd], [sx.parentElement, qc]]) { l.hidden = off; l.style.display = off ? 'none' : ''; }
+  if (who && !nd && (!nmI.value.trim() || nmI.value === nmI.dataset.auto || nmI.dataset.auto == null)) nmI.value = nmI.dataset.auto = who.name;   // a name typed by hand stays
   L.style.order = qc ? -2 : ''; L.firstChild.nodeValue = qc ? '出場する選手 ' : '賞金順位 ';
   { const u = $('setsuGpRank').nextSibling; if (u && u.nodeType === 3) { if (L.dataset.u == null) L.dataset.u = u.nodeValue; u.nodeValue = qc ? '' : L.dataset.u; } }
   let n = $('setsuAsNote'); if (!n) { n = document.createElement('small'); n.id = 'setsuAsNote'; n.style.cssText = 'display:block;color:#ffd1e6;font-size:13px;margin-top:4px'; L.appendChild(n); }
-  n.hidden = !nd; n.textContent = nd ? `${nd.height}cm・${nd.weight}kg。${QC.asNamed[+$('setsuGpRank').value]}` : '';
-  if (qc) $('setsuGo').textContent = nd ? `${nd.name}で出場する` : '女王決定戦に出場する';
+  n.hidden = !who; n.textContent = nd ? `${nd.height}cm・${nd.weight}kg。${QC.asNamed[rk]}` : who ? `${who.height}cm。${who.style}。${who.nature}${who.me ? '。' + who.me : ''}` : '';
+  { let c = $('setsuCast'); if (!c) { c = document.createElement('div'); c.id = 'setsuCast'; $('setsuNewP').after(c); } if (qc && !c.firstChild) c.innerHTML = qcCastHtml(); c.hidden = !qc; }   // d506
+  if (qc) $('setsuGo').textContent = `${nd ? nd.name : nmI.value.trim() || who.name}で出場する`;
 }
 // d466 (まえ 2026-12-14: グランプリ開始時に名前を入れてもらいやすく、どうしても入らなかったら YOU): for the GP the name box comes
 // first, filled in for you (the last name you raced under, else the player profile), lit up gold with a note that the name is
@@ -857,39 +863,40 @@ function setsuNameUi(gp) {
   setsuNameAsked = false;
   let last = ''; try { last = localStorage.getItem(SETSU_NAME_KEY) || ''; } catch (e) {}
   const prof = typeof players !== 'undefined' && players.cur ? players.cur : '';
-  if (gp) { if (!inp.value.trim() || inp.value === 'あなた') inp.value = (last || prof).slice(0, 12); inp.placeholder = '名前を入力（空欄なら YOU）'; }
+  if (setsuMode === 'qc') { delete inp.dataset.auto; inp.placeholder = '名前を入力'; }   // d507: the character's own name is put in by setsuSync
+  else if (gp) { if (!inp.value.trim() || inp.value === 'あなた') inp.value = (last || prof).slice(0, 12); inp.placeholder = '名前を入力（空欄なら YOU）'; }
   else { inp.placeholder = ''; if (!inp.value.trim()) inp.value = last || 'あなた'; }
   if (lb) { lb.style.cssText = gp ? 'font-size:16px;font-weight:700;color:#ffd34d;order:-1' : '';
     let n = $('setsuNameNote'); if (!n) { n = document.createElement('small'); n.id = 'setsuNameNote'; n.style.cssText = 'display:block;font-weight:400;font-size:12px;opacity:.85;margin-top:2px'; lb.appendChild(n); }
-    n.textContent = gp ? 'この名前で出場します。優勝したらセレモニーに表示されます' : ''; n.hidden = !gp; }
+    n.textContent = setsuMode === 'qc' ? '名前は変えられます。優勝したらセレモニーに表示されます' : gp ? 'この名前で出場します。優勝したらセレモニーに表示されます' : ''; n.hidden = !gp; }
   inp.style.cssText = gp ? 'font-size:18px;padding:6px 10px;border:2px solid #ffd34d;width:14em;max-width:100%' : '';
 }
 function setsuStart(mode = 'setsu') {
   setsuMode = mode; const qc = mode === 'qc', gp = mode === 'gp' || qc;
   const sv = setsuLoad(), saved = sv && (gp ? sv.grade === mode : !['gp', 'qc'].includes(sv.grade)) && !(sv.grade === 'gps' && !venueAllowed('omura')) ? sv : null;   // d488: GPシリーズ is closed with 王村
   $('setsuResume').hidden = !saved;
-  $('setsuNewH').innerHTML = qc ? '<small>期間限定</small>女子賞金王決定戦' : gp ? '<small>期間限定</small>GRAND PRIX' : '<small>節間モード</small>6日間の開催に参加';
-  $('setsuNewP').textContent = qc ? '開催3日目から。女子賞金上位12人が3日間のトライアル（3〜5日目、毎日 11R・12R の2レース、1日1走）で得点を競い、上位6人が最終日12Rの女王決定戦へ。甲斐・上田・羽美・夏水になって出ることも、自分の選手で出ることもできます。会場はなにわ競艇場のナイター。' : gp ? '賞金上位18人によるトライアル1st・2nd、そしてグランプリ優勝戦へ。賞金順位を選んで出場します（18位は宇城 速水）。シリーズ戦も同時開催。' : '前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。';
+  $('setsuNewH').innerHTML = qc ? '<small>期間限定</small>クイーンズグランプリ' : gp ? '<small>期間限定</small>GRAND PRIX' : '<small>節間モード</small>6日間の開催に参加';
+  $('setsuNewP').textContent = qc ? '開催3日目から。女子賞金上位12人が3日間のトライアル（3〜5日目、毎日 11R・12R の2レース、1日1走）で得点を競い、上位6人が最終日12Rの女王決定戦へ。賞金ランキング2〜12位から選手を選んで出場します。会場はなにわ競艇場のナイター。' : gp ? '賞金上位18人によるトライアル1st・2nd、そしてグランプリ優勝戦へ。賞金順位を選んで出場します（18位は宇城 速水）。シリーズ戦も同時開催。' : '前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。';
   $('setsuGradeL').hidden = gp; setsuSync();
-  $('setsuGo').textContent = qc ? '女王決定戦に出場する' : gp ? 'グランプリに出場する' : '新しい節を始める';
+  $('setsuGo').textContent = qc ? 'クイーンズグランプリに出場する' : gp ? 'グランプリに出場する' : '新しい節を始める';
   setsuNameUi(gp); if (qc) setsuSync();
-  if (saved) $('setsuResumeTxt').textContent = `続き：${saved.grade === 'qc' ? '女子賞金王決定戦' : saved.grade === 'gp' ? 'グランプリ' : saved.grade === 'gps' ? 'GPシリーズ' : saved.grade === 'sg' ? 'SG' : '一般戦'}・${saved.racers.find(q => q.player).name}・${(saved.grade === 'qc' ? QC.dayJa : saved.grade === 'gp' ? GP.dayJa : saved.grade === 'gps' ? GP.dayJaS : SETSU.dayJa)[saved.day]}`;
+  if (saved) $('setsuResumeTxt').textContent = `続き：${saved.grade === 'qc' ? 'クイーンズグランプリ' : saved.grade === 'gp' ? 'グランプリ' : saved.grade === 'gps' ? 'GPシリーズ' : saved.grade === 'sg' ? 'SG' : '一般戦'}・${saved.racers.find(q => q.player).name}・${(saved.grade === 'qc' ? QC.dayJa : saved.grade === 'gp' ? GP.dayJa : saved.grade === 'gps' ? GP.dayJaS : SETSU.dayJa)[saved.day]}`;
   $('pmenu').hidden = true; paused = true; $('setsuNewBox').hidden = false;
   // d467: focus in the same tap that opened the box, so phones open the keyboard at once (a delayed focus gets no keyboard)
-  if (gp && !$('setsuName').closest('label').hidden) { const inp = $('setsuName'); try { inp.focus({ preventScroll: true }); inp.select(); inp.scrollIntoView({ block: 'center' }); } catch (e) {} }
+  if (gp && !qc && !$('setsuName').closest('label').hidden) { const inp = $('setsuName'); try { inp.focus({ preventScroll: true }); inp.select(); inp.scrollIntoView({ block: 'center' }); } catch (e) {} }
 }
 if (typeof document !== 'undefined' && document.getElementById('setsu')) {
   $('pmSetsu').addEventListener('click', () => { if (fleet) quitFleet(); setsuStart('setsu'); });
   $('pmReplay').addEventListener('click', () => { rpWasPaused = true; rpFromMenu = true; $('pmenu').hidden = true; rpOpen(0); });
-  $('setsuGpRank').addEventListener('change', setsuSync);
+  $('setsuGpRank').addEventListener('change', setsuSync); $('setsuName').addEventListener('input', () => { if (setsuMode === 'qc') $('setsuGo').textContent = `${$('setsuName').value.trim() || qcWho(+$('setsuGpRank').value).name}で出場する`; });
   $('setsuGo').addEventListener('click', () => {
     const asNd = setsuMode === 'qc' && QC.named[+$('setsuGpRank').value];   // d489
-    const nm0 = asNd ? asNd.name : $('setsuName').value.trim().slice(0, 12);
+    const nm0 = asNd ? asNd.name : $('setsuName').value.trim().slice(0, 12) || (setsuMode === 'qc' ? qcWho(+$('setsuGpRank').value).name : '');
     if ((setsuMode === 'gp' || setsuMode === 'qc') && !nm0 && !setsuNameAsked) {   // d466: one reminder, then YOU
       setsuNameAsked = true; const inp = $('setsuName'); inp.animate([{ boxShadow: '0 0 0 0 #ffd34d' }, { boxShadow: '0 0 0 6px #ffd34d00' }], { duration: 500, iterations: 3 });
       toast('選手名', '名前が空です。このまま「出場」でYOUとして出場します', 'warn'); try { inp.focus(); } catch (e) {} return; }
     const nm = nm0 || (setsuMode === 'gp' || setsuMode === 'qc' ? 'YOU' : 'あなた');
-    if (nm0 && !asNd) try { localStorage.setItem(SETSU_NAME_KEY, nm0); } catch (e) {}
+    if (nm0 && setsuMode !== 'qc') try { localStorage.setItem(SETSU_NAME_KEY, nm0); } catch (e) {}
     $('setsuNewBox').hidden = true; setsuNew(nm, $('setsuCls').value, setsuMode === 'gp' || setsuMode === 'qc' ? setsuMode : $('setsuGrade').value, { sex: $('setsuSex').value, weight: +$('setsuWt').value || 0, height: +$('setsuHt').value || 0, season: $('setsuSeason').value, gpRank: $('setsuGpRank') ? +$('setsuGpRank').value : 10, night: $('setsuNight') && ({ '1': true, mid: 'mid', morning: 'morning' })[$('setsuNight').value] || false }); setsuTab = 'ban'; setsuPre = null; setsuOpen(); });
   $('setsuResume').addEventListener('click', () => { $('setsuNewBox').hidden = true; setsu = setsuLoad(); setsuTab = 'ban'; setsuPre = null; setsuOpen(); });
   $('setsuSex').addEventListener('change', e => { $('setsuWt').value = e.target.value === 'f' ? '48' : '53'; });
@@ -974,6 +981,12 @@ function qcMitsukiSeibi(q, d) {
     if (goal > m.cur[k]) { if (m.ev) m.ev[k] += (goal - m.cur[k]) * 0.8; m.cur[k] = goal; }
   }
 }
+// the night's 整備 of the 女王決定戦: 瑞月 her own way, 水城 part of the way to what the motor has in it
+function qcSeibi(q, d) {
+  if (q.named === 'mitsuki') return qcMitsukiSeibi(q, d);
+  const c = qcCast(q), m = q.motor; if (!c || !c.seibi || !m || !m.cur || !m.cap) return;
+  for (const k of ['low', 'mid', 'top']) { const up = (m.cap[k] - m.cur[k]) * (c.seibi[d] || 0); if (up > 0) { m.cur[k] += up; if (m.ev) m.ev[k] += up * 0.8; } }
+}
 // d480 (まえ 2026-12-25 夏水: オーソドックス、可もなく不可もなく、差しは得意): d494 (まえ「夏水は弱くしないとな」) 記念クラス → A1★トップ＋1周1Mで差しを選びやすい（race.js NATSU_SASHI）
 // d482 (まえ 2026-12-25 甲斐: ターン速度重視、アクロバティックな身体さばきで鋭角ターンを全速に近いスピードで、事故も多い、前付けする):
 // 記念クラス＋旋回の握り・ライン・ターン中のレバーを上げる、事故の当たり（hazMul）は B1 並み、志向は イン（前付け）
@@ -985,12 +998,13 @@ const QC_UEDA = { react: 12.5, look0: 23, lookK: 1.05, wobble: 0.004, up: 1.06, 
 // d493 (まえ 2026-12-26): 引き波耐性の選手値。ボート・ペラ・チルト・体重の分は race.js wakeResParts が足し引きする（羽美の 40 は data.js NAMED、ほかの選手は 25）
 const QC_WAKE = { mitsuki: 60, kai: 75, ueda: 40, natsu: 30 };
 const qcProf = q => { const p = qcProfOf(q); p.holdV = true; if (QC_WAKE[q.named] != null) p.wakeRes = QC_WAKE[q.named]; return p; };
-const qcProfOf = q => q.named === 'ueda' ? (({ prop, ...p }) => ({ ...DRIVERS.find(d => d.kinen), ...p, ueda: true }))(QC_UEDA) : q.named === 'kai' ? { ...DRIVERS.find(d => d.kinen), ...QC_KAI, kai: true } : q.named === 'mitsuki' ? { ...gpProf(), mitsuki: true } : q.named === 'natsu' ? { ...profFor('TOP', q.skill), natsu: true } : q.gpRank <= 6 || q.qcNamed ? { ...DRIVERS.find(d => d.kinen) } : profFor('TOP', q.skill);
+const qcCast = q => q ? QC.cast.find(c => q.castId ? c.id === q.castId : !q.player && c.name === q.name) || null : null;   // d506: one of the seven, by name (a 節 begun before d506 knows them too)
+const qcProfOf = q => q.named === 'ueda' ? (({ prop, ...p }) => ({ ...DRIVERS.find(d => d.kinen), ...p, ueda: true }))(QC_UEDA) : q.named === 'kai' ? { ...DRIVERS.find(d => d.kinen), ...QC_KAI, kai: true } : q.named === 'mitsuki' ? { ...gpProf(), mitsuki: true } : q.named === 'natsu' ? { ...profFor('TOP', q.skill), natsu: true } : qcCast(q) ? { ...(qcCast(q).rank <= 6 ? DRIVERS.find(d => d.kinen) : profFor('TOP', q.skill)), ...qcCast(q).prof } : q.gpRank <= 6 || q.qcNamed ? { ...DRIVERS.find(d => d.kinen) } : profFor('TOP', q.skill);
 // d495/d496 羽美 (まえ 2026-12-26 羽美の強化): 女王決定戦だけ、1マークまでに内の艇をもっと強く叩きに行き、荒れた水面でも転びにくい。lowK: モーターの弱い所を2倍にしない（失速から滑走に戻るのに平均22秒かかっていた）。ほかのレースの羽美はそのまま
 const QC_UMI = { on: true, tataki: { clear: 0, sMax: 0.2, ks: 0.12 }, hazMul: 0.1, lowK: 1, tiltLow: 0.5, mak1M: 11,
   early: { from: 50, gap: 4, mkK: 0.2, slack: 1.5, wake: 0.03, ahead: 25, not1M: false } };   // d499 離れた所から回り始めてマークの横を抜ける (m before the mark it may start; m off the buoy; more per m the boats inside sit out; wake = the most of others' wake it will cross that way)
 const qcUmiProf = () => { const p = NAMED_BY('umi').prof; return QC_UMI.on ? { ...p, holdV: true, hazMul: QC_UMI.hazMul, mak1M: QC_UMI.mak1M, sweep: { ...p.sweep, early: QC_UMI.early && { ...p.sweep, ...QC_UMI.early } }, tataki: { ...p.tataki, ...QC_UMI.tataki } } : p; };
-const setsuProf = q => q.named === 'umi' && NAMED_BY('umi') ? (setsuIsQC() && !q.player ? qcUmiProf() : NAMED_BY('umi').prof) : q.gp && (!q.player || q.named) && setsuIsQC() ? qcProf(q) : q.gp && !q.player ? (q.named === 'hayami' ? { ...gpProf(), hayami: true } : q.real ? gpRealProf(q) : gpProf()) : profFor(q.cls, q.player ? null : q.skill);
+const setsuProf = q => q.named === 'umi' && NAMED_BY('umi') ? (setsuIsQC() && !q.player ? qcUmiProf() : NAMED_BY('umi').prof) : q.gp && (!q.player || q.named || q.castId) && setsuIsQC() ? qcProf(q) : q.gp && !q.player ? (q.named === 'hayami' ? { ...gpProf(), hayami: true } : q.real ? gpRealProf(q) : gpProf()) : profFor(q.cls, q.player ? null : q.skill);
 // d477: a real rider of the GP final — the GPクラス with his own start (his average ST against the GP's ~.12)
 function gpRealProf(q) { const p = gpProf(); return { ...p, stCls: { ...p.stCls, shift: p.stCls.shift + (q.real.st - 0.12) } }; }
 // d435 (まえ: シリーズ行きの得点計算): the six who go out in トライアル1st take their 1st points into the シリーズ予選 (as the real
@@ -1340,16 +1354,33 @@ async function gpRealFinalShow(cv) {
 // 最終日12R 女王決定戦（得点1位が1号艇）、7〜12位は10R 順位決定戦。13〜54位の42人はシリーズ戦（初日〜4日目 予選、初日12R
 // シリーズドリーム戦、5日目 準優、最終日11R シリーズ優勝戦）。会場は住之江＝なにわ競艇場、冬のナイター
 // トライアル初日の組は賞金順で2組（1位・2位が1号艇）、2・3戦目は前日の着順の奇偶で入れ替え・枠は抽選（正確な組分けは未確認、仮）
+// d505: 大会の名前＝クイーンズグランプリ（QG）、最終日12R の名前＝女王決定戦
 const QC = { trial: 12, total: 12, final: '女王決定戦', trialKind: 'トライアル',
   p1: [[2, 3, 6, 7, 10, 11], [1, 4, 5, 8, 9, 12]],   // 11R / 12R, 枠 = 賞金順
   // まえ 2026-12-25: 1・6・7・9・12位は固定のネームド、他は個性なしの架空（プレイヤーはこの7人の枠から選んで代わりに出る）
   named: { 1: { name: '湖上 瑞月', named: 'mitsuki', height: 165, weight: 47, branch: '群馬' }, 6: { name: '甲斐 クリス', named: 'kai', height: 165, weight: 48 },
            7: { name: '上田 勝子', named: 'ueda', height: 168, weight: 50 }, 9: { name: '瀬戸内 羽美', named: 'umi', height: 145, weight: 41, branch: '岡山' },
            12: { name: '宇城 夏水', named: 'natsu', height: 158, weight: 46, branch: '福岡' } },
-  cast: [{ name: '北条 綾乃', branch: '静岡', age: 34, height: 160 }, { name: '真壁 紗季', branch: '福岡', age: 31, height: 157 },
-         { name: '神崎 遥', branch: '大阪', age: 29, height: 159 }, { name: '水城 千尋', branch: '香川', age: 36, height: 156 },
-         { name: '早乙女 凛', branch: '埼玉', age: 27, height: 161 }, { name: '朝比奈 菜摘', branch: '愛知', age: 33, height: 155 },
-         { name: '藤堂 葵', branch: '岡山', age: 30, height: 158 }],
+  // d506 (まえ 2026-12-26: 12位までの女性に名前と、適当に能力と性格を): rank = 賞金順位, skill = 0–100（A1★トップの基準が82）,
+  // prof = その人だけの走り（2〜5位は記念クラス、8・10・11位は A1★トップが土台。画面にクラスは出さない）
+  cast: [
+    { id: 'ayano', rank: 2, name: '北条 綾乃', branch: '静岡', age: 34, height: 160, temper: 'calm', skill: { start: 86, turn: 86, judge: 92, course: [84, 66, 50, 48, 42, 38] }, prof: { react: 11.5 },
+      style: 'インから手堅く逃げる', nature: '冷静沈着。表情を変えず、勝っても一礼だけ' },
+    { id: 'saki', rank: 3, name: '真壁 紗季', branch: '福岡', age: 31, height: 157, temper: 'aggr', skill: { start: 92, turn: 86, judge: 79, course: [50, 45, 78, 78, 55, 46] }, prof: { stCls: { shift: -0.02, sd: 0.022, dent: 0.02 } },
+      style: 'センターから握ってまくる', nature: '負けず嫌い。負けた日は誰より遅くまで残る' },
+    { id: 'haruka', rank: 4, name: '神崎 遥', branch: '大阪', age: 29, height: 159, temper: 'normal', skill: { start: 83, turn: 89, judge: 86, course: [50, 80, 64, 50, 50, 46] }, prof: { sashiP: 0.6, up: 1.02 },
+      style: '相手が空けた所を差す', nature: 'おしゃべりなムードメーカー。水の上では別人' },
+    { id: 'chihiro', rank: 5, name: '水城 千尋', branch: '香川', age: 36, height: 156, temper: 'calm', skill: { start: 82, turn: 84, judge: 90, course: [58, 56, 55, 54, 52, 50] }, prof: { wakeRes: 35 }, seibi: [0, 0.25, 0.4, 0.55, 0.7],
+      me: 'あなたが乗っても、日ごとにモーターが良くなる', style: '日ごとに機を仕上げてくる', nature: '面倒見のいい職人肌。工具の貸し借りで友達が増える' },
+    { id: 'rin', rank: 8, name: '早乙女 凛', branch: '埼玉', age: 27, height: 161, temper: 'aggr', skill: { start: 85, turn: 87, judge: 78, course: [42, 45, 56, 68, 78, 74] }, prof: {},
+      style: '外から全速で勝負する', nature: '怖いもの知らず。瑞月に正面から勝つと公言している' },
+    { id: 'natsumi', rank: 10, name: '朝比奈 菜摘', branch: '愛知', age: 33, height: 155, temper: 'calm', skill: { start: 81, turn: 84, judge: 88, course: [55, 55, 55, 55, 55, 55] }, prof: { wakeRes: 45 },
+      me: 'あなたが乗っても、引き波に強い', style: '荒れた水面でも着を拾う', nature: 'のんびり屋。粘り強く、最後まであきらめない' },
+    { id: 'aoi', rank: 11, name: '藤堂 葵', branch: '岡山', age: 30, height: 158, temper: 'normal', skill: { start: 92, turn: 82, judge: 79, course: [55, 50, 62, 66, 52, 48] }, prof: { stCls: { shift: -0.028, sd: 0.034, dent: 0.05 } },
+      style: '当たれば速いスタート一撃', nature: '気分屋。乗っている日は手がつけられない' }],
+  // 5人の紹介（出場選手の一覧に出す）
+  about: { 1: ['圧倒的な整備力。割って入る攻めの走り', '現・最強クイーン。最終日に仕上げてくる'], 6: ['前付けから、鋭角ターンを全速に近い速さで', '身体能力は随一。そのぶん転覆も多い'],
+           7: ['全艇の動きを読み切る。ペラ調整も得意', '理論派。甲斐のためなら壁になる'], 9: ['チルト3.0で大外から全速まくり', '小柄なダッシュ屋。整備は苦手'], 12: ['クセのない正攻法。差しが得意', '可もなく不可もなく、が持ち味'] },
   dayJa: ['前検日', '3日目（トライアル第1戦）', '4日目（トライアル第2戦）', '5日目（トライアル第3戦）', '最終日（女王決定戦）'],
   dayJaS: ['前検日', '3日目（トライアル第1戦）', '4日目（トライアル第2戦）', '5日目（トライアル第3戦）', '最終日（女王決定戦）'],
   days: 4,   // まえ 2026-12-25: シリーズ無し、トライアル3日（1日 11R・12R の2レース）＋最終日
@@ -1370,11 +1401,12 @@ function setsuNewQC(name, opt = {}) {
   for (let rk = 1; rk <= QC.total; rk++) {
     const player = rk === P, nd = QC.named[rk], gp = rk <= QC.trial, fx = gp && !nd ? QC.cast[ci++] : null;
     const q = { id: racers.length, name: nd ? nd.name : player ? (name || 'あなた') : fx ? fx.name : nm(), cls: 'TOP', player, gp, gpRank: rk, named: nd ? nd.named || null : null, qcNamed: !!nd,
-      sex: 'f', height: player && !nd && opt.height ? clamp(Math.round(+opt.height), 140, 180) : nd ? nd.height : fx ? fx.height : heightDraw('f'), branch: nd ? nd.branch : fx ? fx.branch : undefined, age: fx ? fx.age : undefined,
-      temper: player ? 'normal' : nd && nd.named === 'mitsuki' ? 'aggr' : nd && nd.named === 'ueda' ? 'calm' : pickW([['calm', 3], ['normal', 5], ['aggr', 2]]), pref: nd && nd.named === 'kai' && !player ? 'in' : 'waku', runs: [], excl: false, tilt: player && nd && nd.named === 'umi' ? 3 : -0.5, prop: 'bal' };
-    q.weight = player && !nd && opt.weight ? clamp(+opt.weight, 40, 60) : nd && nd.weight ? nd.weight : weightDraw('f', q.height);
+      sex: 'f', castId: fx ? fx.id : null, height: nd ? nd.height : fx ? fx.height : heightDraw('f'), branch: nd ? nd.branch : fx ? fx.branch : undefined, age: fx ? fx.age : undefined,
+      temper: player ? 'normal' : fx ? fx.temper : nd && nd.named === 'mitsuki' ? 'aggr' : nd && nd.named === 'ueda' ? 'calm' : pickW([['calm', 3], ['normal', 5], ['aggr', 2]]), pref: nd && nd.named === 'kai' && !player ? 'in' : 'waku', runs: [], excl: false, tilt: player && nd && nd.named === 'umi' ? 3 : -0.5, prop: 'bal' };
+    q.weight = nd && nd.weight ? nd.weight : weightDraw('f', q.height);
     q.skill = setsuSkillDraw('TOP', q.pref, player && !nd);
-    if (gp && (!player || nd)) for (const k of ['start', 'turn', 'judge']) q.skill[k] = Math.round(clamp(q.skill[k] + 3, 5, 98));
+    if (fx && !player) q.skill = JSON.parse(JSON.stringify(fx.skill));
+    else if (gp && (!player || nd)) for (const k of ['start', 'turn', 'judge']) q.skill[k] = Math.round(clamp(q.skill[k] + 3, 5, 98));
     racers.push(q);
   }
   // モーター: 全機の抽選（前検日にガラガラ）
@@ -1398,6 +1430,12 @@ function setsuBuildDayQC(d) {
   }
   R.sort((a, b) => a.day - b.day || a.R - b.R);
 }
+// d506: 出場選手の一覧（賞金順位・名前・走り・人柄）。racers = the 節's own twelve, or none before it starts
+function qcCastHtml(racers) {
+  const row = rk => { const q = racers && racers.find(x => x.gpRank === rk), nd = QC.named[rk], c = nd || QC.cast.find(x => x.rank === rk), own = q && q.player && !nd, t = nd ? QC.about[rk] : [c.style, c.nature];   // own: riding as one of the seven, under a name of her own
+    return `<tr class="${q && q.player ? 'me' : ''}"><td class="num" style="white-space:nowrap">${rk}位</td><td class="nm">${setsuEsc(own ? q.name : c.name)}<br><small>${(own ? 'あなた・' : '') + ([c.branch, c.age && c.age + '歳', c.height + 'cm'].filter(Boolean).join('・'))}</small></td><td style="white-space:normal;text-align:left">${t[0]}<br><small>${t[1]}</small></td></tr>`; };
+  return `<details class="qc-cast" style="margin:8px 0;text-align:left"><summary style="cursor:pointer;font-weight:700">出場選手12人（賞金ランキング順）</summary><div class="tablewrap"><table class="race st"><thead><tr><th>賞金</th><th>選手</th><th>走りと人柄</th></tr></thead><tbody>${Array.from({ length: QC.total }, (_, i) => row(i + 1)).join('')}</tbody></table></div></details>`;
+}
 function qcStandHtml() {
   const tbl = (title, qs, kind, note) => `<p class="setsu-h">${title}</p><table class="race st"><thead><tr><th>順</th><th>選手</th><th>賞金</th><th>${GP.pts[kind] ? '得点' : '得点率'}</th><th>成績</th></tr></thead><tbody>` +
     qs.map((q, i) => `<tr class="${q.player ? 'me' : ''}"><td class="num">${q.excl ? '除' : i + 1}</td><td class="nm">${setsuEsc(q.name)}</td><td class="num">${q.gpRank}位</td><td class="num">${gpRunsOf(q, kind).length ? (GP.pts[kind] ? gpRate(q, kind) + '点' : gpRate(q, kind).toFixed(2)) : '—'}</td><td class="num runs">${gpRunsOf(q, kind).map(setsuMark).join(' ')}</td></tr>`).join('') + `</tbody></table><p class="note">${note}</p>`;
@@ -1408,5 +1446,5 @@ function qcSummary() {
   const me = setsuMe(), wins = me.runs.filter(x => x.place === 1).length;
   const fin = me.runs.find(x => x.kind === QC.final), pos = me.runs.find(x => x.kind === '順位決定戦'), sf = me.runs.find(x => x.kind === 'シリーズ優勝戦'), semi = me.runs.find(x => x.kind === '準優勝戦');
   if (false) return `<p>あなたのシリーズ戦：賞金${me.gpRank}位 ・ ${me.runs.length}走 ${wins}勝 ・ 予選得点率 ${gpRate(me, '予選').toFixed(2)}${me.excl ? '（賞典除外）' : ''} ・ ${sf ? 'シリーズ優勝戦 ' + setsuMark(sf) + '着' : semi ? '準優 ' + setsuMark(semi) + '着' : '予選敗退'}</p>`;
-  return `<p>あなたの女子賞金王決定戦：賞金${me.gpRank}位で出場 ・ ${me.runs.length}走 ${wins}勝 ・ ${fin ? QC.final + ' ' + setsuMark(fin) + '着' : pos ? '順位決定戦 ' + setsuMark(pos) + '着（トライアル敗退）' : '—'}</p>`;
+  return `<p>あなたのクイーンズグランプリ：賞金${me.gpRank}位で出場 ・ ${me.runs.length}走 ${wins}勝 ・ ${fin ? QC.final + ' ' + setsuMark(fin) + '着' : pos ? '順位決定戦 ' + setsuMark(pos) + '着（トライアル敗退）' : '—'}</p>`;
 }

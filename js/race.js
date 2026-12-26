@@ -1338,7 +1338,7 @@ function makeDriver(prof, trait = {}) {
         if(trait.preferredTactic&&trait.preferredTactic!=='auto')tactic=trait.preferredTactic;
       }
       // d480 (まえ 2026-12-25) 夏水は差しが得意: 2・3コースは差し、4コースより外は まくりを まくり差しに（1レースに1度決める）
-      if (first && prof.natsu && (trait.course ?? 1) > 1) { if (mem.natsuSashi == null) mem.natsuSashi = simRandom() < NATSU_SASHI.p;
+      if (first && (prof.natsu || prof.sashiP) && (trait.course ?? 1) > 1) { if (mem.natsuSashi == null) mem.natsuSashi = simRandom() < (prof.sashiP ?? NATSU_SASHI.p);
         if (mem.natsuSashi) tactic = trait.course <= 3 ? 'sashi' : tactic === 'makuri' ? 'makurisashi' : tactic; }
       // d438 速水: 2・3コースは差し、外からは まくらずに まくり差し（内を突く）
       if (first && HAYAMI.on && prof.hayami && (trait.course ?? 1) > 1) tactic = trait.course <= 3 ? 'sashiWin' : /sashi/i.test(tactic) ? tactic : 'makurisashi';
@@ -4349,7 +4349,7 @@ function buildCard() {
     const nb = !r.motor || r.motor.nobi == null ? '—' : r.motor.nobi >= 1.0115 ? '◎' : r.motor.nobi >= 1.003 ? '○' : r.motor.nobi >= 0.985 ? '－' : '△';   // d230: 無印（－）= an average motor
     const mw = !r.motor || r.motor.mawari == null ? '—' : r.motor.mawari >= 1.02 ? '◎' : r.motor.mawari > 1 ? '○' : r.motor.mawari >= 0.98 ? '－' : '△';
     const tl = r.b && r.b.tilt != null ? (r.b.tilt > 0 ? '+' : '') + r.b.tilt.toFixed(1) : '—';
-    const cells = [r.no, (r.name ? r.name + ' ' : '') + (r.prof.named ? r.prof.label : r.prof.kinen ? 'A1 ★記念クラス' : r.prof.top ? 'A1 ★トップ' : r.prof.name), (r.trait ? `${r.trait.course}コース` : '未定') + (r.entryViol && r.entryViol.length ? ' ⚠待機行動違反' : ''), r.trait ? (r.trait.kado ? 'カド' : r.trait.slow ? 'スロー' : 'ダッシュ') + (r.trait.okoshi ? ` ${Math.round(r.trait.okoshi)}m` : '') : '—', r.trait ? (r.trait.cpuMode===COURSE_CPU.version?`${COURSE_CPU.courses[r.trait.course].label} → ${TACTIC_JA[r.drv.mem.tacticNow||r.trait.tactic]}`:TACTIC_JA[r.trait.tactic]) : '—', PREF_JA[r.pref], TEMPER[r.temper].ja, dsh, mw, nb, tl];
+    const cells = [r.no, (r.name ? r.name + ' ' : '') + (r.prof.tag ? r.prof.tag : r.prof.named ? r.prof.label : r.prof.kinen ? 'A1 ★記念クラス' : r.prof.top ? 'A1 ★トップ' : r.prof.name), (r.trait ? `${r.trait.course}コース` : '未定') + (r.entryViol && r.entryViol.length ? ' ⚠待機行動違反' : ''), r.trait ? (r.trait.kado ? 'カド' : r.trait.slow ? 'スロー' : 'ダッシュ') + (r.trait.okoshi ? ` ${Math.round(r.trait.okoshi)}m` : '') : '—', r.trait ? (r.trait.cpuMode===COURSE_CPU.version?`${COURSE_CPU.courses[r.trait.course].label} → ${TACTIC_JA[r.drv.mem.tacticNow||r.trait.tactic]}`:TACTIC_JA[r.trait.tactic]) : '—', PREF_JA[r.pref], TEMPER[r.temper].ja, dsh, mw, nb, tl];
     cells.forEach((v, i) => {
       const td = document.createElement('td'); td.textContent = v;
       if (i === 0) { td.className = 'no'; td.style.background = r.col[0]; td.style.color = r.col[1]; }

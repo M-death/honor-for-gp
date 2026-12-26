@@ -7,28 +7,33 @@
 const TM = {
   key: 'honorGP.tm.cfg', logKey: 'honorGP.tm.log', maxRaces: 400, maxReplays: 30,
   members: [
-    ['mitsuki', '湖上 瑞月'], ['kai', '甲斐 クリス'], ['ueda', '上田 勝子'], ['umi', '瀬戸内 羽美'], ['natsu', '宇城 夏水'], ['hayami', '宇城 速水'],
-    ['c:gp', 'GPクラス'], ['c:kinen', 'A1★記念'], ['c:TOP', 'A1★トップ'], ['c:A1', 'A1'], ['c:A2', 'A2'], ['c:B1', 'B1'], ['c:B2', 'B2']],
-  cfg: { who: ['mitsuki', 'kai', 'ueda', 'umi', 'natsu', 'c:kinen'], me: 0, venue: 'suminoe', start: 'pit', wx: 'auto', motor: 'qc', day: 1, tilt: 'auto', n: 20, shuffle: true, keep: false },
+    ['mitsuki', '湖上 瑞月', 1], ['ayano', '北条 綾乃', 2], ['saki', '真壁 紗季', 3], ['haruka', '神崎 遥', 4], ['chihiro', '水城 千尋', 5], ['kai', '甲斐 クリス', 6], ['ueda', '上田 勝子', 7],
+    ['rin', '早乙女 凛', 8], ['umi', '瀬戸内 羽美', 9], ['natsumi', '朝比奈 菜摘', 10], ['aoi', '藤堂 葵', 11], ['natsu', '宇城 夏水', 12], ['hayami', '宇城 速水']],
+  // not on the screen (d506, まえ: カテゴリーは表示しない) — only the measuring scripts use these: 'c:<class>'
+  plain: [['c:gp', 'GPクラス'], ['c:kinen', 'A1★記念'], ['c:TOP', 'A1★トップ'], ['c:A1', 'A1'], ['c:A2', 'A2'], ['c:B1', 'B1'], ['c:B2', 'B2']],
+  cfg: { who: ['mitsuki', 'kai', 'ueda', 'umi', 'natsu', 'ayano'], me: 0, venue: 'suminoe', start: 'pit', wx: 'auto', motor: 'qc', day: 1, tilt: 'auto', n: 20, shuffle: true, keep: false },
   log: [], files: new Map(), run: null, race: 0 };
 const tmOn = () => typeof venueDevOn === 'function' && venueDevOn();
-const tmName = id => (TM.members.find(m => m[0] === id) || ['', id])[1];
+const tmName = id => ([...TM.members, ...TM.plain].find(m => m[0] === id) || ['', id])[1];
 
+// a member not in the six yet (a different one for each i)
+const tmSpare = (who, i) => TM.members.filter(m => m[2] && !who.includes(m[0]))[i % 6][0];
 // ---- the six riders → the rows the race engine takes
 function tmRacer(who, i, player, cfg) {
   const nd = Object.values(QC.named).find(n => n.named === who) || (who === 'hayami' ? Object.values(GP.named).find(n => n.named === 'hayami') : null);
+  const fx = QC.cast.find(c => c.id === who), rank = (TM.members.find(m => m[0] === who) || [])[2];
   const cls = who.startsWith('c:') ? who.slice(2) : 'TOP', base = ['gp', 'kinen'].includes(cls) ? 'TOP' : cls, sex = nd && nd.sex || 'f';
-  const q = { id: i, name: nd ? nd.name : player ? 'あなた' : tmName(who), cls: base, player, gp: !!nd, gpRank: 7, named: nd ? nd.named : null, qcNamed: !!nd, sex,
-    height: nd ? nd.height : player ? 160 : heightDraw(sex), temper: player ? 'normal' : who === 'mitsuki' ? 'aggr' : who === 'ueda' ? 'calm' : pickW([['calm', 3], ['normal', 5], ['aggr', 2]]),
+  const q = { id: i, name: nd ? nd.name : fx ? fx.name : player ? 'あなた' : tmName(who), cls: base, player, gp: !!nd || !!fx, gpRank: rank || 7, castId: fx ? fx.id : null, rankTag: rank || who.startsWith('c:') ? null : 'ゲスト', named: nd ? nd.named : null, qcNamed: !!nd, sex,
+    height: nd ? nd.height : fx ? fx.height : player ? 160 : heightDraw(sex), temper: player ? 'normal' : fx ? fx.temper : who === 'mitsuki' ? 'aggr' : who === 'ueda' ? 'calm' : pickW([['calm', 3], ['normal', 5], ['aggr', 2]]),
     pref: who === 'kai' && !player ? 'in' : 'waku', runs: [], tilt: cfg.tilt === 'auto' ? (who === 'umi' ? 3 : -0.5) : +cfg.tilt, prop: 'bal' };
   q.weight = nd && nd.weight || (player ? SETSU.minWt[sex] : weightDraw(sex, q.height));
-  q.skill = setsuSkillDraw(base, q.pref, player && !nd);
+  q.skill = fx && !player ? JSON.parse(JSON.stringify(fx.skill)) : setsuSkillDraw(base, q.pref, player && !nd);
   q.motor = setsuMotorDraw(); q.boat = setsuBoatDraw();
   if (cfg.motor === 'qc') { const m = TM.deck.pop(); q.motorNo = m.no; q.motor = m.motor; }   // d504: one of the 12 machines of the 女王決定戦, never the same one twice in a race
   if (cfg.motor === 'even') {   // the same machine under all six: only the riders differ
     q.motor.cap = { low: 60, mid: 60, top: 60 }; q.motor.cur = { low: 50, mid: 50, top: 50 }; q.motor.ev = { low: 50, mid: 50, top: 50 }; q.motor.prop = { low: 0, mid: 0, top: 0 }; q.motor.stab = 100;
     q.boat = { turn: 50, ride: 50, drag: 50, m2: 33 }; q.motor.wake = 0; }
-  if (who === 'mitsuki') for (let d = 1; d <= cfg.day; d++) qcMitsukiSeibi(q, d);
+  for (let d = 1; d <= cfg.day; d++) qcSeibi(q, d);
   return q;
 }
 function tmEnv(cfg) {
@@ -49,7 +54,7 @@ function tmRows(cfg, who, me) {
   for (const r of rows) {
     const w = who[r.no - 1], q = racers[r.no - 1]; r.tmWho = w; r.player = r.no === me; delete r.sid;
     if (w === 'c:kinen' || (r.player && w.startsWith('c:') && w !== 'c:gp')) r.prof = w === 'c:kinen' ? { ...DRIVERS.find(d => d.kinen) } : profFor(q.cls, null);
-    if (w === 'c:gp') r.prof = gpProf(); if (w === 'hayami') r.prof = { ...gpProf(), hayami: true };
+    if (w === 'c:gp') r.prof = gpProf(); if (w === 'hayami') r.prof = { ...gpProf(), hayami: true, tag: 'ゲスト' };
     if (cfg.motor === 'even') { r.motor.wake = 0; r.propWake = 0; }
     if (VENUE.id !== 'suminoe') r.boatLivery = null;
   }
@@ -172,22 +177,22 @@ async function tmReplay(no) {
   try { initAudio(); rpvStart(await rpvParse(f.blob)); } catch (e) { tmSay('再生できませんでした：' + e.message); }   // closing the replay brings this screen back (rpvClose)
 }
 if (typeof document !== 'undefined' && tmOn() && $('pmenu')) {
-  try { const c = JSON.parse(localStorage.getItem(TM.key) || 'null'); if (c && Array.isArray(c.who) && c.who.length === 6 && c.who.every(w => TM.members.some(m => m[0] === w))) Object.assign(TM.cfg, c); } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(TM.key) || 'null'); if (c && Array.isArray(c.who) && c.who.length === 6 && c.who.every(w => [...TM.members, ...TM.plain].some(m => m[0] === w))) { c.who = c.who.map((w, i) => w.startsWith('c:') ? tmSpare(c.who, i) : w); Object.assign(TM.cfg, c); } } catch (e) {}
   if (!venueAllowed(TM.cfg.venue)) TM.cfg.venue = 'suminoe';
   try { const l = JSON.parse(localStorage.getItem(TM.logKey) || 'null'); if (Array.isArray(l)) { TM.log = l; TM.race = l.reduce((m, x) => Math.max(m, x.race || 0), 0); } } catch (e) {}
   const op = a => a.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''), box = document.createElement('div');
   box.className = 'overlay'; box.id = 'tmBox'; box.hidden = true;
   box.innerHTML = `<div class="card" style="max-width:860px"><h1 style="font-size:22px"><small>開発用</small>テストモード</h1>
-    <p style="margin:2px 0 8px;font-size:13px;opacity:.8">6艇を好きに組んで走る・観る・まとめて測る。特徴は女王決定戦と同じものが効きます。ここの結果は節間やランキングには残りません。</p>
-    <div id="tmWho" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px">${[0, 1, 2, 3, 4, 5].map(i => `<label style="display:flex;align-items:center;gap:6px;min-width:0"><b style="background:${LANE_COL[i][0]};color:${LANE_COL[i][1]};border-radius:4px;padding:0 7px">${i + 1}</b><select data-i="${i}" aria-label="${i + 1}号艇" style="flex:1;min-width:0">${op(TM.members)}</select></label>`).join('')}</div>
+    <p style="margin:2px 0 8px;font-size:13px;opacity:.8">6艇を好きに組んで走る・観る・まとめて測る。特徴はクイーンズグランプリ（QG）と同じものが効きます。ここの結果は節間やランキングには残りません。</p>
+    <div id="tmWho" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px">${[0, 1, 2, 3, 4, 5].map(i => `<label style="display:flex;align-items:center;gap:6px;min-width:0"><b style="background:${LANE_COL[i][0]};color:${LANE_COL[i][1]};border-radius:4px;padding:0 7px">${i + 1}</b><select data-i="${i}" aria-label="${i + 1}号艇" style="flex:1;min-width:0">${op(TM.members.map(m => [m[0], m[2] ? `${m[2]}位 ${m[1]}` : m[1]]))}</select></label>`).join('')}</div>
     <div id="tmOpt" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0">
       <label>自分が乗る枠 <select id="tmMe">${op([[0, 'なし（CPUだけ）'], ...[1, 2, 3, 4, 5, 6].map(n => [n, n + '号艇'])])}</select></label>
       <label id="tmTiltL">自分のチルト <select id="tmTilt">${op([['auto', '選手の標準'], ...SETSU.tilts.map(t => [t, t])])}</select></label>
       <label>会場 <select id="tmVenue">${op(VENUE_LIST.filter(venueAllowed).map(v => [v, VENUES_GEO[v].name]))}</select></label>
       <label>スタート <select id="tmStart">${op([['pit', 'ピット離れから'], ['fixed', 'ピット離れ省略・20秒前から']])}</select></label>
       <label>水面 <select id="tmWx">${op([['auto', 'おまかせ（冬）'], ['calm', '静水・無風'], ['storm', '荒天']])}</select></label>
-      <label>モーター <select id="tmMotor">${op([['qc', '女王決定戦の12機から抽選'], ['draw', '毎走 抽選（普通の開催）'], ['even', '全員同じ']])}</select></label>
-      <label>瑞月の整備 <select id="tmDay">${op([[1, '3日目'], [2, '4日目'], [3, '5日目'], [4, '最終日']])}</select></label></div>
+      <label>モーター <select id="tmMotor">${op([['qc', 'QGの12機から抽選'], ['draw', '毎走 抽選（普通の開催）'], ['even', '全員同じ']])}</select></label>
+      <label>何日目（整備の進み） <select id="tmDay">${op([[1, '3日目'], [2, '4日目'], [3, '5日目'], [4, '最終日']])}</select></label></div>
     <div class="row"><button class="btn" id="tmGo"></button></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:12px 0 4px"><label>測る回数 <select id="tmN">${op([5, 10, 20, 50, 100, 200].map(n => [n, n + '走']))}</select></label>
       <label><input type="checkbox" id="tmShuffle"> 毎走 枠をくじ引き</label><label><input type="checkbox" id="tmKeep"> リプレイも残す（${TM.maxReplays}走まで）</label><button class="btn alt" id="tmBatch"></button></div>
@@ -199,7 +204,7 @@ if (typeof document !== 'undefined' && tmOn() && $('pmenu')) {
   bt.addEventListener('click', () => { if (fleet) quitFleet(); tmOpen(); });
   $('tmWho').addEventListener('change', e => { const i = +e.target.dataset.i, v = e.target.value;
     if (!v.startsWith('c:')) TM.cfg.who.forEach((w, j) => { if (j !== i && w === v) TM.cfg.who[j] = TM.cfg.who[i]; });   // one of each named rider: picked twice, the two 枠 swap
-    TM.cfg.who[i] = v; if (new Set(TM.cfg.who.filter(w => !w.startsWith('c:'))).size !== TM.cfg.who.filter(w => !w.startsWith('c:')).length) TM.cfg.who = TM.cfg.who.map((w, j, a) => !w.startsWith('c:') && a.indexOf(w) !== j ? 'c:kinen' : w);
+    TM.cfg.who[i] = v; if (new Set(TM.cfg.who.filter(w => !w.startsWith('c:'))).size !== TM.cfg.who.filter(w => !w.startsWith('c:')).length) TM.cfg.who = TM.cfg.who.map((w, j, a) => !w.startsWith('c:') && a.indexOf(w) !== j ? tmSpare(a, j) : w);
     tmSave(); tmDraw(); });
   for (const [id, k, num] of [['tmMe', 'me', 1], ['tmVenue', 'venue'], ['tmStart', 'start'], ['tmWx', 'wx'], ['tmMotor', 'motor'], ['tmDay', 'day', 1], ['tmTilt', 'tilt'], ['tmN', 'n', 1]]) $(id).addEventListener('change', e => { TM.cfg[k] = num ? +e.target.value : e.target.value; tmSave(); tmDraw(); });
   for (const [id, k] of [['tmShuffle', 'shuffle'], ['tmKeep', 'keep']]) $(id).addEventListener('change', e => { TM.cfg[k] = e.target.checked; tmSave(); });

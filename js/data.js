@@ -61,7 +61,7 @@ const NAMED = [
     temper: 'aggr', out: true, motorLowK: 2 },
 ];
 const NAMED_BY = id => NAMED.find(n => n.id === id);
-const profJa = p => p.named ? p.label : p.kinen ? 'A1★記念' : p.top ? 'A1★' : p.name;   // short class tag (result table)
+const profJa = p => p.tag ? p.tag : p.named ? p.label : p.kinen ? 'A1★記念' : p.top ? 'A1★' : p.name;   // short class tag (result table); p.tag = what the 女王決定戦 shows instead of a class: 賞金ランキング (d506)
 function profFor(cls, sk) {
   const base = DRV(cls) || DRIVERS[2], p = { ...base };
   if (!sk) return p;

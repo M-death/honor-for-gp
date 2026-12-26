@@ -18,7 +18,7 @@ $('pmenu').addEventListener('click', e => {
     // the first-time 持ち方 screen comes first: then the box opens inside its OK tap instead (also a tap → keyboard)
     const early = !(TOUCH_UI && !noSensor() && !calibSeen());
     if (early) setsuStart(md);
-    start(() => { beginStart(); paused = true; if (!early) setsuStart(md); else if (!$('setsuNewBox').hidden && document.activeElement !== $('setsuName')) try { $('setsuName').focus(); } catch (e) {} });
+    start(() => { beginStart(); paused = true; if (!early) setsuStart(md); else if (md === 'gp' && !$('setsuNewBox').hidden && document.activeElement !== $('setsuName')) try { $('setsuName').focus(); } catch (e) {} });
     return; }
   start(() => { beginStart(); paused = true; setTimeout(() => b.click(), 0); });
 }, true);
