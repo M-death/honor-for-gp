@@ -27,6 +27,7 @@ const STEP = { dt: 1 / 120, acc: 0, max: 12 };   // d268: fixed physics step (ma
 const PERF_T = { sim: 0, draw: 0 };   // d283: the last frame's レース計算 and 2D描画 (+音・HUD) in ms, for js/perflog.js
 function tick(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (typeof TM !== 'undefined' && TM.run) return;   // d491 テストモード「まとめて測る」: the races run behind the screen, nothing is drawn
   if (typeof RPV !== 'undefined' && RPV.on) { rpvFrame(dt); return; }   // d228 ゲーム内リプレイ: the recorded race is drawn, nothing runs
   if(lab.active){
     if(!paused&&!lab.finished&&$('labSetup').hidden){

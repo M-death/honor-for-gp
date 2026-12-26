@@ -1730,6 +1730,7 @@ const OVL = [...document.querySelectorAll('.overlay')].filter(o => o.id !== 'sta
 let last = 0, lost = false, draws3d = 0, ms3d = 0;
 function render(now) {
   requestAnimationFrame(render);
+  if (typeof TM !== 'undefined' && TM.run) return;   // d491 テストモード「まとめて測る」: no drawing behind it
   pillText();   // d286: the 視点 pill follows the 2D カメラ too (cheap: only writes on a change)
   if (mode === '2d' || !set || lost) { if (canvas.style.display !== 'none') { canvas.style.display = 'none'; light2d(false); syncCredit(); } if (lens.cv) lens.cv.style.display = 'none'; if (glare.cv) glare.cv.style.display = 'none'; return; }
   // d336 (まえ: 電池消費が激しい → 省電力): 3Dのfps上限 (設定 なし／45／30) and, behind a menu / 結果 / 設定 or while paused,

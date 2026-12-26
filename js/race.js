@@ -436,6 +436,22 @@ function sweepRudder(b, m, sw, need, from = 0) {
   }
   return null;
 }
+// d499 (まえ 2026-12-26: 離れた所から回り始めて、ターンマークの横を抜ける。引き波があるときは避ける): the wake lying on a sweep at rudder sv — the
+// mean strength along it, from the cut until the bow has come round
+function sweepWake(b, env, m, sw, sv) {
+  if (!env.wakes || !env.wakes.length) return 0;
+  const c = Object.assign({}, b), was = lab.predicting, bd = sweepBody(sw, sv), inp = { thr: 1, steer: -sv, roll: bd.roll, pitch: bd.pitch };
+  let sum = 0, n = 0;
+  lab.predicting = true;
+  for (let i = 1; i <= KINEN.H * 60; i++) {
+    boatPhysics(c, inp, 1 / 60);
+    if (i % 12 === 0) { sum += wakeAt(c.x, c.y, env.wakes, env.now, i / 60).w; n++; }
+    const ha = wrapRad(c.a + (m ? Math.PI : 0));
+    if (c.v < 3 || ha < -Math.PI * 0.85 || ha > 1 && i > 60) break;
+  }
+  lab.predicting = was;
+  return n ? sum / n : 0;
+}
 // d205 羽美: a boat a little ahead and inside, about to turn — it lays its wake right across the arc of a sweep started now
 function kinenWakeAhead(b, env, m, lx, ly, sw) {
   const sg = m ? -1 : 1;
@@ -479,6 +495,8 @@ function kinenDrive(b, env, mem, dt, o, prof) {
   if (kn.ph === 'str') {
     if (sg * b.y < 0 && lx > MK - 40) { kn.m = m ^ 1; return null; }   // already round this one (taken by the A1★ driving)
     if (ly < 0 || !fleet.raceOn) return null;
+    if (lx < MK - 60) kn.wide = false;
+    const swQ = prof && prof.sweep && prof.sweep.early && !kn.wide ? prof.sweep.early : null;   // d499: 女王決定戦の羽美
     const sw = prof && prof.sweep && ly >= prof.sweep.minLy && !(prof.tataki && !m && !mem.firstDone && mem.tkAll && lx >= MK - prof.tataki.endX) ? prof.sweep : null;   // (from the inside — 1コース — she turns it like any 記念 rider; d211: in front of them all after a 叩き she turns it as the leader)
     let Ly0 = Math.max(m ? KINEN.Ly2 : KINEN.Ly, sw ? (sw.lead && sweepLeading(b, sw.lead) ? (sw.lead.ly != null ? sw.lead.ly : Math.min(ly, sw.lead.lyMax)) : Math.min(ly, sw.lyMax)) : -Infinity);   // d205 羽美: never swings in toward the others' wakes on the run in
     // d211 叩き (まえ): out of the start on the first run to 1M, a boat she is clear ahead of is one she can cut across — she works in
@@ -493,10 +511,11 @@ function kinenDrive(b, env, mem, dt, o, prof) {
         return { thr: 1, steer: clamp(want * tk.kS, -tk.sMax, tk.sMax), roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 };
       }
     }
+    if (mem.uk != null && !m) Ly0 = Math.max(Ly0, mem.uk);   // d502 上田
     if (tk && mem.tkOn && !m && !mem.firstDone) Ly0 = Math.min(Ly0, Math.max(mem.tkLane, sw ? 0 : -Infinity));
     if (lx < MK - KINEN.app) {   // the straight: flat out on the TA line, held by lean alone, while no one is close ahead or alongside
       if (lx < -MK + 10 || !kinenClear(b, env, KINEN.near)) return null;
-      const want = KINEN.ks * (Ly0 - ly) - KINEN.ka * la;
+      const want = KINEN.ks * ((mem.uw != null ? sg * mem.uw : Ly0) - ly) - KINEN.ka * la;
       return { thr: 1, steer: 0, roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 };
     }
     let S = kinenScan(b, env, m, lx, ly, Ly0);
@@ -555,6 +574,7 @@ function kinenDrive(b, env, mem, dt, o, prof) {
       return { thr: HAYAMI.lever, steer: -KINEN.s0, roll: -1, pitch: KINEN.pT };
     }
     kn.hy = false;
+    if (mem.mzForce && !m && !mem.firstDone) S = { ...S, block: false, inner: [], innerY: -Infinity, wide: false };   // d494 瑞月: takes the full cut whoever is there
     if (S.block || !(prof && prof.wideOut) && !kinenMakuriOk(b, S)) { kn.ph = 'skip'; kn.why = S.block ? 'block' : 'pay'; return null; }   // d203 羽美: round the outside of them flat out, paying or not
     if (S.wide) Ly = Math.min(Ly, Math.max(ly, 0));   // someone out wide: no swing out, turn from the lane it is in
     // d407 (まえ: 先頭を走るときはターンマークに合わせた大回り＝ターン開始を早める): out in front with no one inside her, the sweep
@@ -564,7 +584,10 @@ function kinenDrive(b, env, mem, dt, o, prof) {
     // LEAD_SAFE.clear m, not in a 勝負どころ, keeps LEAD_SAFE.gap m more off the buoy — still flat out, one cut (羽美's sweep has its own lead line)
     const safe = !sw && !hyLead && LEAD_SAFE.on && !env.battle && sweepLeading(b, LEAD_SAFE);
     const g0 = (swL ? swL.gap : sw ? sw.gap : prof && prof.kinenGap || KINEN.gap) + (safe ? LEAD_SAFE.gap : 0);   // d203: a rider who swings it wider than the 記念 line (羽美)
-    kn.need = S.inner.length ? Math.max(g0, (sw ? sw.mkR : KINEN.mkR) + Math.max(0, S.innerY - KINEN.mkY) * (sw ? sw.mkK : KINEN.mkK)) : g0;
+    const swE = swQ && sw && !(swQ.not1M && !m && !mem.firstDone) ? swQ : null;
+    if (swE) kn.need = swE.gap + Math.max(0, S.innerY - KINEN.mkY) * swE.mkK;
+    else kn.need = S.inner.length ? Math.max(g0, (sw ? sw.mkR : KINEN.mkR) + Math.max(0, S.innerY - KINEN.mkY) * (sw ? sw.mkK : KINEN.mkK)) : g0;
+    if (prof && prof.mak1M && !m && !mem.firstDone && mem.tkOn && mem.tkAll) kn.need = Math.min(kn.need, prof.mak1M);   // d499 羽美: across the bows of them all before 1M (叩き切った) — she takes the buoy, not the outside of boats she has beaten
     // d425 (まえ 2026-12-04: 記念の1着率が上がりすぎ、イン有利を戻す): the 記念 1コース at the first 1M sometimes 流れる — swings off the buoy
     // (more often with a boat alongside outside it), which opens the 差し. Decided once on the run in
     if (KINEN_NAGARE.on && !m && !mem.firstDone && !env.inner && !sw && !(HAYAMI.noNagare && prof && prof.hayami)) {   // d438 速水: in the 1コース he never 流れる (1枠で確実に勝つ)
@@ -576,15 +599,18 @@ function kinenDrive(b, env, mem, dt, o, prof) {
       if (mem.kNagare) kn.need = Math.max(kn.need, KINEN_NAGARE.gap);
     }
     if (!(prof && prof.hayami) && hayamiBowIn(b, env)) kn.need = Math.max(kn.need, HAYAMI.rivalNeed);   // d438: 速水's bow is in on my inside — no shutting the door, round outside him
+    if (mem.mzForce && !m && !mem.firstDone) kn.need = MITSUKI_MS.need;
     const want = KINEN.ks * (Ly - ly) - KINEN.ka * la;
     const run = { thr: 1, steer: clamp(want * 0.5, -KINEN.sMax, KINEN.sMax), roll: clamp(want, -STRAIGHT_LEAN.free, STRAIGHT_LEAN.free), pitch: 1 };
     if (lx > MK - 5) { kn.ph = 'skip'; kn.why = 'past'; return null; }   // d153: never ran past the buoy on the run in (the A1★ driving turns it)
     if (sw) {   // d205 (まえ's own 3.0 runs): a long sweep — in early, ~30 m before the buoy, on part rudder that tightens as it comes round, flat out, outside everyone
-      if (lx < MK - (swL ? swL.from : sw.from) || time < kn.next) return run;
+      if (lx < MK - (swE ? swE.from : swL ? swL.from : sw.from) || time < kn.next) return run;
       kn.next = time + 1 / KINEN.hz;
       if (lx < MK - sw.late && kinenWakeAhead(b, env, m, lx, ly, sw)) return run;   // a boat just ahead and inside is laying its wake across my arc: run on and go round after it
-      const sv0 = sweepRudder(b, m, sw, kn.need);
+      const sv0 = sweepRudder(b, m, swE || sw, kn.need);
       if (sv0 == null) return run;
+      if (swE) { kn.wk = sweepWake(b, env, m, sw, sv0); if (kn.wk > swE.wake || swE.ahead && kinenWakeAhead(b, env, m, lx, ly, { wakeDx: [3, swE.ahead], wakeDy: [-25, 6], wakeA: -1, wakeDx2: 0 })) { kn.wide = true; return run; } }   // others' wake on the short way round, or a boat ahead about to lay one: the long way, outside it
+      kn.sw = swE;
       kn.ph = 'turn'; kn.tt = time; kn.next = 0; kn.mk = S.inner.length > 0; kn.sweep = true; kn.sv = sv0; kn.pe = 0; kn.lead = swL;
     } else {
     if (lx < MK - KINEN.from || time < kn.next) return run;
@@ -628,7 +654,7 @@ function kinenDrive(b, env, mem, dt, o, prof) {
     return { thr: kn.pv === 'A' ? (time - kn.tt < HAYAMI.cutT ? HAYAMI.cutLever : HAYAMI.pvLever) : 1, steer: -1, roll: -1, pitch: kn.pv === 'A' ? HAYAMI.pvPitch : 0.5 };
   }
   if (kn.ph === 'turn') {
-    let ps = kinenInPath(b, env);
+    let ps = mem.mzForce ? null : kinenInPath(b, env);
     if (ps != null && kn.hy && ps > 0 && HAYAMI.pathOut) ps = null;   // d440 速水's tight cut: a boat swinging out across the front of it, outside, is not in his way
     if (ps != null) {   // d211 羽美 (まえ: 引き波を避けて外を回る作戦を徹底): one coming out of the turn inside her, in her path — she opens the arc and goes round the outside of it, flat out, instead of tucking in behind into its wake
       const pe = kn.sweep && prof.sweep.pathEase;
@@ -637,7 +663,7 @@ function kinenDrive(b, env, mem, dt, o, prof) {
     }
   }
   if (kn.ph === 'turn') {
-    if (kn.sweep && time >= kn.next && la > -Math.PI + 0.9) { kn.next = time + 1 / KINEN.hz; if (kn.lead && kn.lead.svMax) { const v = sweepRudder(b, m, prof.sweep, kn.need, 0); if (v != null) kn.sv = Math.min(v, kn.lead.svMax); } else { const v = sweepRudder(b, m, prof.sweep, kn.need, kn.sv); kn.sv = v == null ? 1 : v; } }   // d410: out in front she never goes to full lock (lead.svMax) — a little wider, still flat out   // (the rudder only ever comes in further)
+    if (kn.sweep && time >= kn.next && la > -Math.PI + 0.9) { kn.next = time + 1 / KINEN.hz; if (kn.lead && kn.lead.svMax) { const v = sweepRudder(b, m, prof.sweep, kn.need, 0); if (v != null) kn.sv = Math.min(v, kn.lead.svMax); } else { const v = sweepRudder(b, m, kn.sw || prof.sweep, kn.need, kn.sv); kn.sv = v == null ? 1 : v; } }   // d410: out in front she never goes to full lock (lead.svMax) — a little wider, still flat out   // (the rudder only ever comes in further)
     else if ((!KINEN.oneCut || kn.safe) && !kn.sweep && time >= kn.next && la > (kn.safe ? -Math.PI + KINEN.rel * D2R : -Math.PI / 2 - 0.2)) {   // d424: the safe leader keeps reading the turn to the release (swell at the mark on the last lap pulls the one cut in)
       kn.next = time + 1 / KINEN.hz;
       let lo = 0.15, hi = 1;
@@ -658,6 +684,38 @@ function kinenDrive(b, env, mem, dt, o, prof) {
   if (k >= 1) { kn.ph = 'str'; kn.m = m ^ 1; return null; }
   return { thr: 1, steer: -Math.max(0, 1 - k / KINEN.exS), roll: -(1 - Math.pow(k, KINEN.exP)) * (1 - KINEN.exR * k),
     pitch: clamp(KINEN.pT + (1 - KINEN.pT) * k - KINEN.kl * Math.max(0, (b.load || 0) - KINEN.Lmax), -1, 1) };
+}
+// d501 上田 (まえ 2026-12-26: 上田は甲斐が勝てばいい・甲斐のためなら壁になる): after the first turn, with 甲斐 ahead of her, she is not after 甲斐's
+// place: on the straight she puts herself on the line of the boat coming up behind (her wake in front of it), and close behind 甲斐 she eases off.
+// Never across a boat alongside. on: false = as before
+const UEDA_WALL = { on: true, m1: true, kai: 70, back: [5, 45], lat: 14, side: 5, minY: 7, gap: 3.4, shift: 7, ease: 7, thr: 0.8, safe: 8 };   // m: 甲斐 at most this far ahead; the boat behind she covers; how far across; alongside; from the centre line; clear of 甲斐's own trail; most she moves over; closer than this behind 甲斐 → lever thr, with nobody within `safe` behind her
+// d502 (まえ 2026-12-26: 甲斐が内側にいる時は上田が絞らずに真っ直ぐ走ってからのターン、これが壁): out of the start with 甲斐 inside her she never closes on the
+// boats inside — she keeps the line she crossed the start on, and turns from there. The lane she holds, or null
+function uedaLane(b, env, mem, trait) {
+  if (!UEDA_WALL.on || !UEDA_WALL.m1 || !env.competitors || b.x < 0 || b.y <= 0) return null;
+  if (mem.ukY == null) {
+    const k = env.competitors.find(r => r.prof && r.prof.kai);
+    mem.ukY = k && k.trait && k.trait.course < trait.course && !k.dq && !k.out && k.b.cap <= 0 ? b.y : false;
+  }
+  return mem.ukY === false ? null : mem.ukY;
+}
+function uedaWall(b, env, mem, prof) {
+  mem.uw = null; mem.uwEase = false;
+  if (!UEDA_WALL.on || !(prof && prof.ueda) || !mem.firstDone || !env.competitors || env.caution || env.cruise || env.retire || b.cap > 0) return;
+  const U = UEDA_WALL, me = env.competitors.find(r => r.b === b), k = env.competitors.find(r => r.prof && r.prof.kai);
+  if (!me || !k || k.dq || k.out || k.fin != null || me.dq || !(k.prog > me.prog && k.prog - me.prog < U.kai)) return;
+  const live = env.competitors.filter(r => r !== me && r !== k && !r.dq && !r.out && r.fin == null && r.b.cap <= 0);
+  const back = live.filter(r => r.prog < me.prog).sort((a, c) => c.prog - a.prog)[0];
+  if (k.prog - me.prog < U.ease && !(back && me.prog - back.prog < U.safe)) mem.uwEase = true;
+  if (!back || Math.abs(b.x) > STRAIGHT_X || Math.sign(back.b.y) !== Math.sign(b.y)) return;
+  const cd = b.y > 0 ? 1 : -1, al = q => (q.x - b.x) * cd, d = -al(back.b);
+  if (d < U.back[0] || d > U.back[1] || Math.abs(back.b.y - b.y) > U.lat) return;
+  let y = clamp(back.b.y, b.y - U.shift, b.y + U.shift);
+  if (Math.abs(y) < U.minY) y = U.minY * cd;
+  const ka = al(k.b); if (ka > 0 && ka < 45 && Math.abs(y - k.b.y) < U.gap) y = k.b.y + (Math.sign(y - k.b.y) || Math.sign(b.y - k.b.y) || cd) * U.gap;   // not in 甲斐's own wake
+  const dir = Math.sign(y - b.y);
+  if (env.others.some(q => q !== b && !(q.cap > 0) && Math.abs(al(q)) < 9 && Math.sign(q.y - b.y) === dir && Math.abs(q.y - b.y) < Math.abs(y - b.y) + U.side)) return;   // someone alongside there: no cutting across
+  mem.uw = y;
 }
 /* 一発切り (d143, まえ): every class turns お釣り無し — or tries to. On the run in, the rider reads ahead when a turn with
    the rudder put in once (and the body as it is) would round the buoy at the clearance its line asks for, cuts at that
@@ -731,7 +789,7 @@ function cutDrive(b, mem, o, prof, gap, body, free) {
 const ROAD_FIGHT = { on: true, markR: 35, lean: { calm: 0, normal: 0.04, aggr: 0.1 } };   // d188 道中の横並び: hold the line, lean in (steer per temper)
 const PRIO_ZONE = { firstOnly: true, dumpFree: true };   // d181: the planner keeps the first 1M orderly; after it, racing contact as before
 const NATSU_SASHI = { p: 0.75 };
-// d486 引き波耐性 (まえ 2026-12-26): 合計値 = 選手（平均25、甲斐75）＋ボート（モーター −10〜+10）＋ペラ（−10〜+10）＋チルト（−0.5 で +10、跳ねるほど −、3.0 で −18）＋体重（重いと +、軽いと −）。
+// d486 引き波耐性 (まえ 2026-12-26): 合計値 = 選手（平均25、瑞月60・甲斐75・上田40・夏水30・羽美40 = setsu.js QC_WAKE / data.js）＋ボート（モーター −10〜+10）＋ペラ（−10〜+10）＋チルト（−0.5 で +10、跳ねるほど −、3.0 で −18）＋体重（重いと +、軽いと −）。
 // 効き = 1 − (合計 − 25)/100（25 で今までと同じ、75 で半分）。他艇の引き波・交差波・うねりに掛かる。d485 甲斐の KAI_WAKE はこれに置き換え。
 const WAKE_RES = { base: 25, kai: 75, boat: 10, prop: 10, tiltLow: 20, tiltUp: 6, wtRef: 52, wtK: 0.8, wtMax: 10, min: 0.25, max: 1.5 };
 function wakeHash(a, salt) { let h = (Math.round(a * 1e6) ^ salt) | 0; h = Math.imul(h ^ h >>> 16, 0x45d9f3b); h = Math.imul(h ^ h >>> 16, 0x45d9f3b); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
@@ -746,6 +804,10 @@ function wakeResParts(r) {
 }
 function wakeMul(r) { return clamp(1 - (wakeResParts(r).total - WAKE_RES.base) / 100, WAKE_RES.min, WAKE_RES.max); }
 const UEDA_PLAY = { wallKai: 0.9, wall: 0.55, sashiWin: 0.35 };   // d484 上田（女王決定戦）   // d480 夏水（女王決定戦）: 差しを選ぶ割合
+// d494 (まえ 2026-12-26 瑞月は強引なまくり差し、ダンプして回るくらいの勢い): 1周1Mで内を全部まくり切れていない時（どれかが over m 以上うしろにいない）は、
+// 2コースから外は 記念クラスの全速の一発切りを、内に誰がいても引かずに差し込む（ブイから need m を狙う）。途中で前や横に艇が来てもターンをやめない。
+// 横に並んだ艇には dump の割合で体を寄せて外へ押し出す
+const MITSUKI_MS = { on: true, over: 2.5, need: 1.5, dump: 0.95 };
 const COURSE_CPU = {
  version:'course-v1', readEvery:.20, switchMargin:2.4, holdSeconds:.65,
  predictionSeconds:1.2, attackLeadM:2.5, slotWidthM:6.0, outerMarginM:4.0,
@@ -889,7 +951,7 @@ function makeDriver(prof, trait = {}) {
     if (simRandom() < (prof.storm && stormDay() ? prof.storm.fly : trait.flyRisk || 0)) { mem.stTarget = -0.01 - simRandom() * 0.05; mem.stErr = 0; mem.misread = true; }   // reads the clock wrong and never notices
     mem.cpuDecision=null;mem.cpuLine=null;mem.cpuWide=null;mem.cpuThreaded=false;mem.cpuSlotGap=null;mem.cpuReadAt=0;mem.cpuChangedAt=0;
     mem.push = null; mem.pushDecided = false;
-    mem.go = false; mem.firstDone = false; mem.sgArc = null; mem.sgQ = null; mem.sgOff = false; mem.msBlocked = false; mem.msClear = true; mem.dumpT = 0; mem.dumpQ = null; mem.dumpSeen.clear();
+    mem.go = false; mem.firstDone = false; mem.ukY = null; mem.uk = null; mem.sgArc = null; mem.sgQ = null; mem.sgOff = false; mem.msBlocked = false; mem.msClear = true; mem.dumpT = 0; mem.dumpQ = null; mem.dumpSeen.clear();
     mem.wakeOff = mem.wakeOffT = mem.wakeAhead = mem.brace = mem.emergency = 0; mem.ft = null; mem.sashiDrop = false; mem.sashiYield = false; mem.exitHold = null; mem.wasInTurn = false; mem.entryWide = 0; mem.nigeDrop = false; mem.squeeze = null; mem.commit = false; mem.follow = false; mem.followDecided = false; mem.kabe = false; mem.kuDecided = null; mem.ku = null; mem.kuWon = false; mem.kuResp = null; mem.kuLift = 0; mem.kuSeen = false; mem.guard = null; mem.kabeDecided = false; mem.commitDecided = false; mem.turnRole = null; mem.turnStyle = null; mem.sqDecided = false; mem.sqResp = null; mem.sqRespT = 0; mem.resistQ = null; mem.planDecided = false; mem.plan = null; mem.tsukeDecided = false; mem.tsukeQ = null; mem.tacticNow = trait.tactic; mem.tacticLock = null; mem.tacticNow = trait.tactic;
   }
   reset();
@@ -1213,6 +1275,7 @@ function makeDriver(prof, trait = {}) {
       // directly inside it turns tight on that boat's side instead of going round wide, so its wake
       // lands on the inside boat. Decided once on the approach and kept through the turn.
       const courseCpu=trait.cpuMode===COURSE_CPU.version;
+      mem.uk = prof.ueda && first ? uedaLane(b, env, mem, trait) : null;
       let tactic = trait.tactic;
       // 2コース・3コース read the run-in to 1M (60 m out) and pick a plan:
       //   握る   got the jump on the boat inside (better start and the bow in front) → grip and go over it
@@ -1279,6 +1342,11 @@ function makeDriver(prof, trait = {}) {
         if (mem.natsuSashi) tactic = trait.course <= 3 ? 'sashi' : tactic === 'makuri' ? 'makurisashi' : tactic; }
       // d438 速水: 2・3コースは差し、外からは まくらずに まくり差し（内を突く）
       if (first && HAYAMI.on && prof.hayami && (trait.course ?? 1) > 1) tactic = trait.course <= 3 ? 'sashiWin' : /sashi/i.test(tactic) ? tactic : 'makurisashi';
+      const mzMs = MITSUKI_MS.on && prof.mitsuki && first && (trait.course ?? 1) > 1 && !lab.active;
+      if (mzMs) {   // d494 瑞月: まくり切れるなら今までどおり全速、切れないなら割って入る（ターン手前で決めたら変えない）
+        if (!(mem.mzCut && b.x > MK - 45)) mem.mzCut = !(env.others || []).every(q => q === b || q.cap > 0 || q.y < 0 || q.y >= b.y - 0.5 || b.x - q.x > MITSUKI_MS.over);
+        if (mem.mzCut) tactic = trait.course === 2 ? 'sashiWin' : 'makurisashi';
+      }
       if(lab.active){
         const autoCandidate=tactic,forced=env.labDirective?.tactic;
         if(first && forced && forced!=='auto'){
@@ -1581,9 +1649,10 @@ function makeDriver(prof, trait = {}) {
       // 絞り: got the jump on the boat inside? squeeze in on it, slowly enough not to be 斜行
       let squeezing = false;
       if((lab.active||courseCpu) && trait.squeezeMode && trait.squeezeMode!=='legacy'){
-        const sq=labSqueezeDecision(b,env,mem,trait.squeezeMode,first,look);
+        const sq=labSqueezeDecision(b,env,mem,mem.uk!=null?'never':trait.squeezeMode,first,look);
         if(lab.active)mem.labTrace.squeezeDecision=sq.detail;
         if(sq.targetY!=null){tx=b.x+look;ty=sq.targetY;}
+        else if(mem.uk!=null&&b.x<MK-45){tx=b.x+look;ty=mem.uk;}
         squeezing=sq.detail.active;
         if(sq.started)o.ev='squeeze';
       } else if (!prioNow() && first && b.y > 0 && env.inner && b.x < MK - 45) {
@@ -1668,6 +1737,7 @@ function makeDriver(prof, trait = {}) {
       if (!(first && b.x < MK - 45)) mem.resistQ = null;
       // read the wake and shift the line toward calmer water
       planWake(b, env, dt);
+      if (prof.ueda) uedaWall(b, env, mem, prof);
       if (mem.wakeOff) { const fx = Math.cos(b.a), fy = Math.sin(b.a); tx += -fy * mem.wakeOff; ty += fx * mem.wakeOff; }
       // Don't sit in a boat's wake: on a straight, if a boat ahead is on my line, move over and run
       // alongside it instead (5 m to the side, where no one is behind or alongside me). After the last
@@ -1707,6 +1777,7 @@ function makeDriver(prof, trait = {}) {
           if (mem.sideY != null) { ty = b.y + (mem.sideY - b.y) * TRAIL.dodgeK; if (mem.exitHold) mem.exitHold.y = Math.abs(mem.sideY); }   // aim past it: the line is read far ahead, so a plain target would take ages to reach
         } else { mem.sideLead = null; mem.sideY = null; }
       }
+      if (mem.uw != null) { ty = b.y + (mem.uw - b.y) * TRAIL.dodgeK; }
       // 斜行 is not allowed: on a straight, cap how steeply it angles across the water.
       // Nearly parallel while any boat is on that side (behind or alongside); a moderate angle only when clear.
       if (Math.abs(b.x) < STRAIGHT_X && env.others) {
@@ -1875,7 +1946,7 @@ function makeDriver(prof, trait = {}) {
           if (A.ph === 0) {   // the run-in: straight on in its lane, the gap made with the lever; then one cut, read like any other turn
             const q = mem.sgQ, qThru = !q || q.cap > 0 || q.y <= 0 || q.x - b.x >= SASHI_ARC.clear || wrapRad(q.a) < -0.6 && q.x - b.x > 1.5;
             const canCut = isMs ? mem.msClear && !mem.msBlocked : qThru || b.x > MK + 10;   // the boats it goes under have to be through first
-            const aDes = isMs && !mem.msBlocked ? clamp((Math.max(MS_GAP.inMin, mem.msInY + MS_GAP.inOff) - b.y) / 20, -MS_GAP.inDev, 0) : 0;   // まくり差し: clear in front of the boats it has beaten → close in over them while it waits
+            const aDes = isMs && !mem.msBlocked ? clamp((Math.max(MS_GAP.inMin, (mem.msInY || 0) + MS_GAP.inOff) - b.y) / 20, -MS_GAP.inDev, 0) : 0;   // まくり差し: clear in front of the boats it has beaten → close in over them while it waits
             steerT = clamp(G_ * wrapRad(aDes - b.a), -0.5, 0.5); rollT = 0;
             thrT = Math.min(!isMs && b.x > MK - SASHI_ARC.dropAt ? SASHI_ARC.lever : 1, mem.sgThr) * (emg ? av.thrMul : Math.max(av.thrMul, 0.6)); if (!canCut && !isMs && b.x > MK - 12) thrT = Math.min(thrT, 0.05);
             pitchT = thrT < 0.95 ? 0 : prof.cruise;
@@ -1930,7 +2001,9 @@ function makeDriver(prof, trait = {}) {
         }
         if (cut != null) { steerT = cut; rollT = body.roll; pitchT = body.pitch; thrT = Math.max(thrT, body.thr * av.thrMul); }   // body in with the cut, held as it was read
       }
+      mem.mzForce = mzMs && mem.mzCut;
       if (prof.kinen) { const kn = kinenDrive(b, env, mem, dt, o, prof); mem.knOn = !!kn; if (kn) { thrT = kn.thr; steerT = kn.steer; rollT = kn.roll; pitchT = kn.pitch; } }
+      if (mem.uwEase) { thrT = Math.min(thrT, UEDA_WALL.thr); }
       // バウンド (d155): in the air or just down, sit back and let the knees take it; a hard one, ease the lever. On rough water
       // nobody rides fully crouched — the better the rider, the more of the crouch they dare keep
       if (BOUNCE.on && b.cap <= 0 && BN_CPU.on) {
@@ -1961,6 +2034,39 @@ function makeDriver(prof, trait = {}) {
       }
       if (prof.noLift && !(prof.storm && stormDay()) && fleet && fleet.raceOn && !env.caution && !env.cruise && !env.retire && !(mem.emergency > 0)) thrT = Math.max(thrT, prof.noLift);   // d203 羽美: hardly ever lets go of the lever
       if (b.cap > 0) { thrT = 0; rollT = 0; pitchT = 0; }
+      // d497 失速させない (女王決定戦の選手: prof.holdV): round the mark with the speed already gone, more rudder and less lever only stops the
+      // boat (then 8–20 s to get back on the plane) — she opens the lever and eases the rudder instead, and takes the wider way round
+      if (prof.holdV && HOLD_V.on && b.cap <= 0 && b.v < HOLD_V.from && !env.caution && !env.cruise && (Math.abs(b.yaw) > 0.25 || Math.abs(b.x) > MK - 25)) {
+        const k = clamp((HOLD_V.from - b.v) / (HOLD_V.from - HOLD_V.full), 0, 1), c = Math.cos(b.a), sn = Math.sin(b.a);
+        // the bow is on the buoy or the 消波装置, or will be within 21 m: leave the turn as it was, all the rudder and an easy lever.
+        // Further off (to 45 m) only the rudder is given back: she came round too far and needs all of it to clear the mark
+        const hits = d => { const x = Math.abs(b.x + c * d), y = Math.abs(b.y + sn * d); return y < 1.8 && x > MK - 34 && x < MK + 2.5; };
+        const buoy = [3, 6, 9, 12, 15, 18, 21].some(hits), far = [24, 27, 30, 33, 36, 39, 42, 45].some(hits);
+        const shut = env.others.some(q => { if (q === b || (q.src || q) === b) return false; const dx = q.x - b.x, dy = q.y - b.y, f = dx * c + dy * sn; return f > 0 && f < HOLD_V.ahead && Math.abs(-dx * sn + dy * c) < 1.8; });
+        if (!buoy) {
+          thrT = Math.max(thrT, k * (shut ? HOLD_V.shut : HOLD_V.thr));
+          if (!far) { const sm = 1 - k * (1 - HOLD_V.steer); steerT = clamp(steerT, -sm, sm); }
+        }
+      }
+      // d498 マークの外を回る: coming round slowly the hull swings faster than it travels, and points at the buoy or inside it — onto the mark, the
+      // 消波装置, or down the wrong side of it (then a whole loop to come back: 30 s lost). Where she will be in a moment, the way she moves must
+      // still clear the mark on its outside; if not, the rudder comes back until it does
+      if (prof.holdV && ROUND_OUT.on && fleet && fleet.raceOn && b.cap <= 0 && b.v < ROUND_OUT.from && !env.caution && !env.cruise) {
+        const RO = ROUND_OUT, mx = b.x > 0 ? MK : -MK, w = b.yaw || 0, vl = b.vl || 0, slip = Math.atan2(vl, Math.max(4, b.v));
+        let e = 0;
+        for (const t of RO.t) {
+          const h = b.a + w * t * 0.5, ch = Math.cos(h), sh = Math.sin(h), px = b.x + (ch * b.v - sh * vl) * t, py = b.y + (sh * b.v + ch * vl) * t, D = Math.hypot(mx - px, py);
+          if (D > RO.near) continue;
+          const d = b.a + w * t + slip - Math.atan2(-py, mx - px), off = Math.atan2(Math.sin(d), Math.cos(d));   // which way she moves, from the bearing of the mark (− = inside it)
+          if (off > -Math.PI / 2) e = Math.max(e, Math.asin(Math.min(1, RO.r / D)) - off);
+        }
+        if (e > 0) steerT = Math.min(1, steerT + e * RO.k * clamp((RO.from - b.v) / (RO.from - RO.full), 0, 1));
+      }
+      // …and on the straight the way out of a turn can point across the centre line (内側航走, 6着扱い): kept on her own side of it
+      if (prof.holdV && ROUND_OUT.on && fleet && fleet.raceOn && b.cap <= 0 && Math.abs(b.x) < MK - 12 && b.v > 5) {
+        const c = Math.cos(b.a), side = Math.sign(c), y1 = side * (b.y + (Math.sin(b.a) * b.v + c * (b.vl || 0)) * ROUND_OUT.midT);
+        if (Math.abs(c) > 0.5 && b.y * side > 0 && y1 < ROUND_OUT.midY) steerT = Math.min(1, Math.max(steerT, 0) + (ROUND_OUT.midY - y1) * ROUND_OUT.midK);
+      }
       o.thr += (thrT - o.thr) * (1 - Math.exp(-6 * dt));
     }
     if(lab.active && mem.labTrace.mode!=='racing')Object.assign(mem.labTrace,{cpuTargets:{thr:thrT,steer:steerT,roll:rollT,pitch:pitchT},targetInputs:{thr:thrT,steer:steerT,roll:rollT,pitch:pitchT},numericOverride:false,overrideSuppressed:!!env.labDirective});
@@ -1977,6 +2083,8 @@ function makeDriver(prof, trait = {}) {
 
 /* ---------- 6-boat demo race ----------
    Each boat: class (A1–B2 driver profile), entry preference, course, slow/dash start, first-turn tactic. */
+const HOLD_V = { on: true, from: 12.5, full: 9, thr: 1, shut: 0.4, ahead: 7, steer: 0.6, wFrom: 11, wFull: 5, wMin: 0.25 };   // d497 m/s: starts to open below `from`, all of it by `full`; lever / with a boat right in front; most rudder
+const ROUND_OUT = { on: true, from: 17, full: 14, t: [0.05, 0.4, 0.8], near: 30, r: 3, k: 8, touch: 0.6, midT: 0.9, midY: 1.5, midK: 0.2 };   // d498 m/s below which it looks; s ahead; m from the mark; m the hull centre clears it by; rudder per rad; touch = chance of going over in a contact, against other races
 const STRAIGHT_X = MK - 23;   // |x| below this is straight water
 const WALL_AVOID = { t: 1.0, gap: 4, k: 0.8 };   // d237: s ahead it looks; m of water it wants between it and the wall; how hard it turns off
 const SASHI_ORDER = { tactics: ['sashi', 'sashiWin', 'sashiPlace', 'wall'], at: 30, atWall: 18, alongside: 2.5, clear: 4, thr: 0.55, win: { clear: 2.5, thr: 0.72 } };
@@ -2275,6 +2383,7 @@ function applyCourse(r, course, slow, kado, okoshi) {
               pushMul: r.prof.mitsuki && typeof QC_MITSUKI !== 'undefined' ? QC_MITSUKI.pushMul : { calm: 0.5, normal: 1, aggr: 1.6 }[r.temper], flyRisk: r.prof.flyRisk ?? (RISK[r.prof.name] || RISK.B1).fly,
               aff, stSdMul: 1.25 - aff / 200, affGrip: 1 + (aff - 50) * 0.0004 };
   r.temper = rT;   // the rider's own nature stays; the race's mood is in trait.temper
+  if (r.prof.mitsuki && MITSUKI_MS.on) r.trait.dump = MITSUKI_MS.dump;   // d494
   if (r.prof.trait) Object.assign(r.trait, r.prof.trait);   // d203: a named rider's own ways
   if (r.prof.slowTrait && slow) Object.assign(r.trait, r.prof.slowTrait);   // (and how she rides a slow start she doesn't like)
   r.drv = makeDriver(r.prof, r.trait);
@@ -2302,7 +2411,7 @@ function fitMotor(r, course, again) {
     h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; b.tiltVar = ((t ^ t >>> 14) >>> 0) / 4294967296; }
   b.stabilizer = !!(waterEnv && waterEnv.stabilizer);
   const tm = venueTiltMax();   // d423 (まえ: 大村のチルトは −0.5〜1.5): the venue's tilt limit — no 3.0 (はね) there
-  if (r.player) { b.tilt = Math.min(playerTilt, tm); return; }
+  if (r.player) { b.tilt = Math.min(playerTilt, tm); b.tiltTurn = r.prof.tiltTurn || 0; return; }   // d489: riding as 羽美 the 3.0 turns the way hers does
   if (r.prof.tilt != null) { const pt = Math.min(r.umiIn ? UMI1.tiltIn : r.prof.tilt, tm); b.tilt = r.tilt = b.stabilizer ? Math.min(pt, STAB_TILT) : pt;   // d212 (まえ): 安定板の日に3.0は怒られる — tilt back to 0
     b.tiltTurn = r.prof.tiltTurn || 0; if (r.prof.tiltFit) b.tiltFit = clamp((b.nobi - r.prof.tiltFit[0]) / r.prof.tiltFit[1], r.prof.tiltFit[2], 1); return; }   // d203: a named rider rides her own tilt
   if (again && !r.tiltAuto) return;
@@ -2314,10 +2423,25 @@ function fitMotor(r, course, again) {
   b.tilt = Math.min(tm, out ? pickW([[-0.5, 2], [0, 4], [0.5, 3], [1, 1], [2, 0.3]]) : pickW([[-0.5, 8], [0, 2], [0.5, 0.4]]));
   r.tilt = b.tilt;
 }
+// d492 (まえ 2026-12-26): 甲斐の前付け — 1〜3枠では動かない、4枠から外の時に内へ入ろうとする、2コースまで（1コースは極稀に狙う）。
+// 上田は連動して甲斐のすぐ外につける（内にいる時は甲斐を入れて隣に並ぶ）
+const KAI_MAE = { from: 4, p: 0.85, one: 0.03, fixed: [[2, 5], [3, 4], [4, 2]] };   // fixed: ピット離れ省略の時に取るコースの重み
+function kaiMae(rows, fixed) {
+  const k = rows.find(r => r.prof && r.prof.kai && !r.player); if (!k) return null;
+  const go = k.no >= KAI_MAE.from && simRandom() < KAI_MAE.p * namedDeter(rows), u = rows.find(r => r.prof && r.prof.ueda && !r.player);
+  k.pref = go ? 'in' : 'waku'; k.maeFloor = go ? (simRandom() < KAI_MAE.one ? 1 : 2) : k.no;
+  if (fixed) {
+    k.key = k.no; if (!go) return null;
+    const to = k.maeFloor === 1 ? 1 : pickW(KAI_MAE.fixed.filter(w => w[0] < k.no));
+    k.key = to - 0.5; if (u) u.key = u.no >= to ? k.key + 0.01 : u.no;
+  }
+  return go ? { k, u } : null;
+}
 function setupFleet(rowsIn, runup = RUNUP) {
   humpSetup = true;
   const rows = rowsIn || newRows(FIXED_ENTRY);
   // entry: boats take courses by preference, inside first
+  kaiMae(rows, true);   // d492
   rows.sort((a, b) => a.key - b.key);
   // 3カド: now and then the 3コース boat pulls back to dash from ~140 m, and then it's まくり or nothing
   const kado3 = FIXED_ENTRY && simRandom() < KADO3_RATE;
@@ -2434,11 +2558,13 @@ function makeEntryFleet(playerNo, opts = {}) {
   // 前付け race: one CPU rider (an イン志向 one if there is) goes for a course further in
   const mae = !opts.noMae && simRandom() < ENTRY.maeRate * namedDeter(rows) * (venueOf(VENUE.id).maeK ?? 1);   // d422 場の前付けの多さ (大村: 少ない)
   if (mae) {
-    const cand = rows.filter(r => !r.player && r.no >= 2);
+    const cand = rows.filter(r => !r.player && r.no >= 2 && r.maeFloor == null);
     const inPref = cand.filter(r => r.pref === 'in');
     const pick = (inPref.length ? inPref : cand)[Math.floor(simRandom() * (inPref.length || cand.length))];
     if (pick) { pick.en.wantIn = true; pick.en.mae = true; pick.en.claimLeft = 2; }
   }
+  const link = opts.noMae ? null : kaiMae(rows);   // d492
+  if (link) { const { k, u } = link; k.en.wantIn = true; k.en.mae = true; k.en.claimLeft = k.no - k.maeFloor; if (u) u.en.follow = k; }
   if (simRandom() < ENTRY.kado.plan3) { const r3 = rows.find(r => r.no === 3 && !r.player && !r.en.wantIn); if (r3) r3.en.kado3 = true; }   // d196: 3カド by plan
   const f = freshFleet(rows);
   f.entry = { t0: time, go, zero: go + ENTRY.total, mae, lampStep: -1, faced: [], steals: 0, stealLog: [], lastFacedAt: 0, done: false, viol: [] };
@@ -2613,6 +2739,17 @@ function laneProg(r) {
   return MK + CLAIM_END.rn * Math.PI + (b.x + MK);
 }
 const progGrp = r => r.en.stage === 'out' ? 'o' : 'b';
+// d492 甲斐: as far in as she means to go. 上田: never past 甲斐
+const maeStop = r => r.maeFloor != null && r.en.slot <= r.maeFloor || !!r.en.follow && r.en.slot === r.en.follow.en.slot + 1;
+// d492 上田: goes for the course right outside 甲斐 for as long as there is a boat between them
+function maeFollow(boats) {
+  for (const r of boats) {
+    const en = r.en, k = en.follow; if (!k || en.dash || en.rewind || en.faced || en.fightWith) continue;
+    if (k.en.dash || k.en.rewind) { en.follow = null; en.claimLeft = 0; en.wantIn = false; continue; }
+    const gap = en.slot - k.en.slot - 1;
+    if (gap > 0) { en.wantIn = true; en.claimLeft = en.gaveUp ? 0 : gap; } else { en.claimLeft = 0; en.wantIn = gap === 0 ? k.en.slot < k.no || en.wantIn : k.en.claimLeft > 0 && !k.en.gaveUp; }   // beside her: stays slow with her; still inside: waits for her to come
+  }
+}
 // ピット離れのコース取り: at the end of its straight run, a boat that is pitSteal m ahead of the boat inside it
 // (late out of the pits) goes for that course. It has to really pass it first: it keeps its own line and enough
 // speed to stay in front, and takes the course (turns in) only once it is a clear 8 m ahead — never behind it.
@@ -2628,7 +2765,7 @@ function pitOutSteal(r, boats) {
     else en.passing = null;
   }
   if (en.stage !== 'out' || r.b.x > SMALL_TURN_BUOY.x - 20 || (!r.player && r.pref === 'out')) { en.stealFrom = null; return vMin; }
-  if (!en.stealFrom) {
+  if (!en.stealFrom && !maeStop(r)) {
     const i = boats.find(q => q.en.slot === en.slot - 1);
     const hyHold = holdIn1(i, r);   // d438/d439: the 1コース is kept
     if (i && !hyHold && (i.en.stage === 'pit' || (i.en.stage === 'out' && !i.en.straightDone)) && (r.b.x - (en.dx0 || 0)) - (i.b.x - (i.en.dx0 || 0)) >= ENTRY.pitSteal) {
@@ -2677,8 +2814,9 @@ function endFight(r, why) {
 // d196 (まえ: 3カド is rare, ~3%): pulling back to dash is normal when 3 boats stay slow inside it; leaving only 2 (3カド) or 1 (2カド) is rare
 const hikuP = (r, p) => { const inner = fleet.boats.filter(q => q !== r && !q.en.dash && !q.en.rewind && q.en.slot < r.en.slot).length; return inner >= 3 ? p : inner === 2 ? ENTRY.hiku3 : ENTRY.hiku2; };
 // an inside boat challenged for its course: fight it, let it in, or pull back to dash rather than be squeezed deep
-function entryAnswer(r, nSlowNow) {
+function entryAnswer(r, nSlowNow, by) {
   const en = r.en;
+  if (by && en.follow === by) return 'yield';   // d492 上田は甲斐を入れて、すぐ外に並ぶ
   if (r.named && r.named.out && !r.umiIn && !en.faced) { callDash(r); en.decided = true; en.how = 'named'; toast('引く', `${r.no}号艇 ${r.name}、すっと引いてダッシュへ`, 'info'); return 'hiku'; }
   const pRes = (ENTRY.resist[r.temper] ?? 0.55) + (en.slot === 1 ? 0.25 : 0) - Math.max(0, nSlowNow - 3) * 0.15;
   if (simRandom() < pRes) return 'resist';
@@ -2695,6 +2833,7 @@ function entryStep(dt, playerInput) {
   const step = Math.floor(time - E.t0);
   if (step !== E.lampStep && time < E.go + 0.5) { E.lampStep = step; const n = ENTRY.lamp - step; toast(n > 0 ? String(n) : 'ピット離れ', n > 0 ? 'ピット離れまで' : 'GO', n > 0 ? 'info' : 'good'); }
   for (const r of boats) { setWake(r.b, wakeAt(r.b.x, r.b.y, r.wakesOthers, time)); r.b.trail = 0; }
+  maeFollow(boats);   // d492
   const { order, nSlow } = entryOrder(E, boats);
   fleet.rank = order;
   const contested = E.steals > 0;
@@ -2706,7 +2845,7 @@ function entryStep(dt, playerInput) {
   // (once per neighbour; at most one course gained this way, so the slow group doesn't get pushed too deep)
   for (let k = 1; k < inLanes.length; k++) {
     const o = inLanes[k], i = inLanes[k - 1];
-    if (fleet.noMae || o.player || o.en.wantIn || o.en.dash || o.en.gaveUp || o.pref === 'out' || (o.en.gained || 0) >= 1) continue;
+    if (fleet.noMae || o.player || maeStop(o) || o.en.wantIn || o.en.dash || o.en.gaveUp || o.pref === 'out' || (o.en.gained || 0) >= 1) continue;
     if (o.en.slot !== i.en.slot + 1 || progGrp(o) !== progGrp(i) || o.en.oppSeen.has(i.no)) continue;
     if (laneProg(o) - laneProg(i) < ENTRY.opp.gap || i.b.v > o.b.v) continue;   // a real gap: the inside boat is behind and not closing
     o.en.oppSeen.add(i.no);
@@ -2719,7 +2858,7 @@ function entryStep(dt, playerInput) {
     if (holdIn1(i, o)) continue;   // d438 速水 / d439 GPの1号艇: no CPU takes the 1コース off him
     // only a boat claiming the course (コース主張: the player's button, or a CPU rider going for it) ever takes it,
     // and only once it has got 2艇身 clear of the boat inside — however far ahead a boat runs, without a claim nothing changes
-    if (!o.en.dash && o.en.claimLeft > 0 && !o.en.gaveUp && laneProg(o) - laneProg(i) >= ENTRY.claimLead) {       // running −x: smaller x is further along
+    if (!o.en.dash && o.en.claimLeft > 0 && !o.en.gaveUp && !maeStop(o) && laneProg(o) - laneProg(i) >= ENTRY.claimLead) {       // running −x: smaller x is further along
       o.en.slot--; i.en.slot++; E.steals++; o.en.stole = true; i.en.lost = true; o.en.gained = (o.en.gained || 0) + 1;
       o.en.claimLeft--; if (!o.en.claimLeft && o.player) o.en.wantIn = false;
       if (o.en.fightWith === i) { o.en.fightWith = null; i.en.fightWith = null; }
@@ -2776,8 +2915,10 @@ function entryStep(dt, playerInput) {
       en.cross150 = time; en.crossY = b.y + VENUE.slitK * b.x;   // y read back to the start line, like a course
       const ahead = boats.filter(q => q !== r && !q.en.dash && !q.en.rewind && q.en.cross150 != null && q.en.slot > en.slot
         && (q.en.cross150 < time - Math.max(LINE150.tie, LINE150.tieLen / Math.max(1, b.v)) || q.en.crossY < en.crossY));   // 横並び: over within about a boat length
-      if (ahead.length && !holdIn1(r)) {   // d438/d439: the 1コース is his, however deep (the others square up outside him)
-        const to = Math.max(...ahead.map(q => q.en.slot)), from = en.slot;
+      const top = ahead.length ? Math.max(...ahead.map(q => q.en.slot)) : 0;
+      const pastFloor = boats.some(q => q !== r && q.maeFloor != null && q.en.slot > en.slot && q.en.slot <= top && q.en.slot <= q.maeFloor);   // d492: a late inside boat doesn't push 甲斐 further in than she means to go
+      if (ahead.length && !pastFloor && !holdIn1(r)) {   // d438/d439: the 1コース is his, however deep (the others square up outside him)
+        const to = top, from = en.slot;
         for (const q of boats) if (q !== r && q.en.slot > from && q.en.slot <= to) q.en.slot--;
         en.slot = to; E.line150 = (E.line150 || 0) + 1; en.moved150 = true;
         for (const q of boats) if (q !== r && q.en.slot >= from && q.en.slot < to) q.en.moved150 = true;
@@ -2809,7 +2950,7 @@ function entryStep(dt, playerInput) {
         // being challenged from outside: fight it off, let it in, or pull back to dash
         const outer = boats.find(q => q.en.stage === en.stage && laneProg(q) != null && q.en.slot === en.slot + 1);
         if (!r.player && !en.dash && outer && laneProg(r) != null && outer.en.claimLeft > 0 && !outer.en.gaveUp && !outer.en.dash && laneProg(outer) - laneProg(r) > -8 && outer.b.v > b.v + 0.3) {
-          if (!en.resistVs.has(outer)) en.resistVs.set(outer, entryAnswer(r, nSlow));
+          if (!en.resistVs.has(outer)) en.resistVs.set(outer, entryAnswer(r, nSlow, outer));
           if (en.resistVs.get(outer) === 'resist' && !en.gaveUp) { vT = Math.max(vT, outer.b.v + (laneProg(outer) - laneProg(r) > ENTRY.claimLead * 0.4 ? 2 : 0.6)); startFight(r, outer); }   // 抵抗: never let it get 2艇身 clear
         }
         if (en.fightWith && !en.gaveUp && !r.player) vT = Math.max(vT, en.fightWith.b.v + (en.fightWith.en.slot > en.slot ? 2 : 0.5));
@@ -3150,6 +3291,7 @@ function startEntry(playerNo, kind = 'race', opts = {}) {
 }
 function nextRace() {
   if (fleet && fleet.setsu) return;   // 節間モード: the race decides what comes next
+  if (fleet && fleet.tm) { tmOpen(); return; }   // d491 テストモード
   if (fleet && fleet.raceCfg) { openRaceSetup(true); return; }   // 6艇レース: back to the race's conditions
   if (fleet && fleet.playerNo) startEntry(fleet.playerNo);
   else if (entryMode) startEntry(null);
@@ -3237,6 +3379,7 @@ function namedRow(r, N, fixed) {
   if (N.motorLowK) for (const k of ['deashi', 'nobi', 'mawari']) if (r.motor[k] < 1) r.motor[k] = 1 - (1 - r.motor[k]) * N.motorLowK;
 }
 function startRaceMode(cfg) {
+  if (cfg.tm) return tmStart(cfg.cfg);   // d491 テストモード（やり直し）
   cfg = JSON.parse(JSON.stringify(cfg));
   if (cfg.venue && VENUES_GEO[cfg.venue] && cfg.venue !== VENUE.id) setVenue(cfg.venue);   // d236: the race's コース
   cfg.venue = VENUE.id;
@@ -3335,6 +3478,7 @@ const RETIRE_GONE = { edge: 7, v: 4, maxT: 30 };
 const retiring = r => !!(r.flying && r.passed1M);
 const GHOST_B = { x: 1e6, y: 1e6, a: 0, v: 0, cap: 0 };
 function fleetStep(dt, playerInput) {
+  if (fleet.tm) tmTick();   // d491 テストモードの記録
   if (fleet.entry) { entryStep(dt, playerInput); markMoStep(dt, fleet.boats.map(r => r.b)); if (VR) VR.frame(); return; }
   const timingBefore=fleet.boats.map(r=>timingPose(r.b,time));
   time += dt;
@@ -3347,6 +3491,8 @@ function fleetStep(dt, playerInput) {
   for (const r of fleet.boats) {
     setWake(r.b, wakeAt(r.b.x, r.b.y, r.wakesOthers, time), r.st != null && fleet.raceOn ? swellAt(r.b.x, r.b.y, time) : 0);
     { const wm = wakeMul(r); if (wm !== 1) { r.b.inWake *= wm; r.b.wakeBump *= wm; } }   // d486 引き波耐性
+    if (r.tiltLowK != null) r.b.tiltLowK = r.tiltLowK;
+    if (r.holdV && HOLD_V.on && r.b.v < HOLD_V.wFrom) { const wl = Math.max(HOLD_V.wMin, (r.b.v - HOLD_V.wFull) / (HOLD_V.wFrom - HOLD_V.wFull)); r.b.inWake *= wl; r.b.wakeBump *= wl; }   // d497: ploughing along slowly the hull sits in the water and rides a wake out — it slows a fast boat, it doesn't stop a slow one
     // 波: the day's chop under every hull (a rough-riding boat feels it more; 安定板 takes the edge off it)
     const zr = r.st != null && roughOf();   // 2M の荒れ: once the boat is racing (the 待機行動 near 2M is left alone)
     const wi = waterEnv ? waveInfo(r.b.x, r.b.y) : null;
@@ -3613,7 +3759,7 @@ function fleetStep(dt, playerInput) {
       const jLim = Math.max(CAPSIZE.jMin, CAPSIZE.j0 - 6 * vb - CAPSIZE.unstJ * unst);
       if (e.J <= jLim) continue;
       const sh = x === other && e.J >= CAPSIZE.heavyJ ? 1 : share;
-      const p = clamp((e.J - jLim) / CAPSIZE.span * (1 + 2 * vb + CAPSIZE.unstP * unst), 0, 0.6) * sh * (x.prof.hazMul ?? (RISK[x.prof.name] || RISK.B1).hit);
+      const p = clamp((e.J - jLim) / CAPSIZE.span * (1 + 2 * vb + CAPSIZE.unstP * unst), 0, 0.6) * sh * (x.prof.hazMul ?? (RISK[x.prof.name] || RISK.B1).hit) * (x.holdV ? ROUND_OUT.touch : 1);
       if (simRandom() < p) { accident(x, simRandom() < 0.5 ? '転覆' : '落水', `${y.no}号艇との接触${vb > 0.3 ? '（引き波で暴れていた）' : unst > 0.2 ? '（姿勢が乱れていた）' : x === other ? '（当てた側）' : ''}`, y); if (!CAPSIZE.both) break; }
     }
   }
@@ -3811,8 +3957,9 @@ const setsuEscR = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 // レース結果画面 (like the official result board): place, boat, rider, class, course, ST, time, 決まり手
 function resultShow(after) {
   const f = fleet, box = $('resBox'), tb = $('resBody'); tb.textContent = '';
+  if (f.tm) tmCollect();   // d491
   const st = f.setsu && f.setsu.race;
-  $('resTitle').textContent = st ? `${st.day}日目 ${st.R}R ${st.kind || ''}` : f.playerNo ? `${f.playerNo}号艇で出走` : '6艇デモ';
+  $('resTitle').textContent = st ? `${st.day}日目 ${st.R}R ${st.kind || ''}` : f.tm ? `テスト No.${f.tm.no}` : f.playerNo ? `${f.playerNo}号艇で出走` : '6艇デモ';
   const named = f.boats.some(r => r.name || r.player); box.querySelector('table').classList.toggle('noname', !named);
   const w = f.order[0];
   $('resInfo').textContent = w ? `決まり手：${kimarite()}　1着タイム ${w.skipped ? '—' : fmtRT(w.fin - f.raceStart)}${f.caution ? '　（事故のため着順確定）' : ''}${waterEnv ? `　${waterEnv.rain ? '雨 ' : ''}${windJa(waterEnv)} 波${waterEnv.wave}cm${waterEnv.stabilizer ? ' 安定板' : ''}${waterEnv.laps === 2 ? ' 周回短縮（2周）' : ''}` : ''}` : '';
@@ -3841,7 +3988,7 @@ function resultShow(after) {
   box.hidden = false; resAfter = after;
   // the 6艇デモ moves on by itself; a race the player is in (or a 節間 race) waits for 次へ
   // (動画用ログ: 結果で待つ keeps the demo's board up so the race can be saved; without it the countdown says when it goes)
-  const auto = !f.playerNo && !f.setsu && !(vlHold && VR && VR.has()), wait = RESULT_AUTO + (P.length ? PHOTO.wait : 0);
+  const auto = !f.playerNo && !f.setsu && !f.tm && !(vlHold && VR && VR.has()), wait = RESULT_AUTO + (P.length ? PHOTO.wait : 0);
   clearTimeout(resTimer); resTimer = auto ? setTimeout(resNext, wait * 1000) : 0;
   clearInterval(resCountT); resCountT = 0;
   if (VR) { VR.refreshResults(); vlUi(); }
