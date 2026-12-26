@@ -3997,11 +3997,12 @@ function resultShow(after) {
     if (auto && VR && VR.has()) { let n = wait; vlResultNote(n); resCountT = setInterval(() => { n--; if (n > 0) vlResultNote(n); else { clearInterval(resCountT); resCountT = 0; } }, 1000); }
     else vlResultNote(0);
   }
+  if (typeof devLogWatch === 'function') devLogWatch();   // d508 開発版だけ
 }
 const RESULT_AUTO = 6;   // s the result board stays up in the demo
 let resAfter = null, resTimer = 0, resPhotoT = 0, resCountT = 0;
 function resNext() { if (resPhotoT) { clearTimeout(resPhotoT); resPhotoT = 0; const p = photoPairs(); $('resPhotoTxt').textContent = '写真判定　' + p.map(q => `${q.place}着争い ${q.a.no}－${q.b.no}：${photoGapJa(q)}`).join('　'); $('resBox').querySelector('.tablewrap').hidden = false; return; }
-  clearTimeout(resTimer); clearInterval(resCountT); resCountT = 0; if ($('resBox').hidden) return; $('resBox').hidden = true; if (VR && !(fleet && fleet.setsu && (fleet.playerNo || (typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.preview)) && typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.art[fleet.setsu.race.kind])) VR.discard();   // d449: a final's log stays for the ceremony (setsuRaceDone)   // 動画用ログ: leaving the board drops it
+  clearTimeout(resTimer); clearInterval(resCountT); resCountT = 0; if ($('resBox').hidden) return; if (typeof devLogKeep === 'function') devLogKeep(); $('resBox').hidden = true; if (VR && !(fleet && fleet.setsu && (fleet.playerNo || (typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.preview)) && typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.art[fleet.setsu.race.kind])) VR.discard();   // d449: a final's log stays for the ceremony (setsuRaceDone)   // 動画用ログ: leaving the board drops it
   const a = resAfter; resAfter = null; if (a) a(); }
 /* ---- 実況テキスト: at the key moments a line of commentary slides across the top of the screen.
    Styles: 標準 (plain), 熱血 (big and loud). A venue can name its own style later (VENUES[...].jikkyo). ---- */
