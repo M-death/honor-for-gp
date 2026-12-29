@@ -1,0 +1,37 @@
+{
+ "schema": "hfgp-helmet-pack-v1",
+ "id": "kai_fenrir",
+ "name": "フェンリル（白銀の狼）",
+ "character": "甲斐 クリス",
+ "auto_for_named": "kai",
+ "selectable": true,
+ "finish": {
+  "name": "gloss",
+  "roughness": 0.18,
+  "metalness": 0
+ },
+ "flip": null,
+ "files": {
+  "male": {
+   "overlay": "overlay_male_4096.png",
+   "visor_mask": "visor_male_4096.png",
+   "map": "map_male_2048.png",
+   "map_light": "map_male_1024.png",
+   "preview_base": "preview_base_male_2k.jpg"
+  },
+  "female": {
+   "overlay": "overlay_female_4096.png",
+   "visor_mask": "visor_female_4096.png",
+   "map": "map_female_2048.png",
+   "map_light": "map_female_1024.png",
+   "preview_base": "preview_base_female_2k.jpg"
+  }
+ },
+ "recipe": {
+  "schema": "hfgp-helmet-v1",
+  "base": "#f6f6fa",
+  "finish": "gloss",
+  "parts": [],
+  "art": "art/kai_fenrir"
+ }
+}

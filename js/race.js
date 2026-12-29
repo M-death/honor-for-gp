@@ -145,14 +145,17 @@ function wakeAt(x, y, wakes, now, ahead = 0) {
     const pt = arr[i], age = now + ahead - pt.t;
     if (age < 0.3) continue;
     if (age > WAKE.life * WAKE_TURN.lifeK * LM) break;
+    // d551: the cheap tests first (too far from this point / not beside it), then how long this bit of wake lives — same answer, less work
+    const spread = age * (1.4 + pt.v * 0.12), dx = x - pt.x, dy = y - pt.y, far = spread + WAKE.width + 1.3;
+    if (dx * dx + dy * dy > far * far) continue;
+    const c = Math.cos(pt.a), s = Math.sin(pt.a);
+    const lat = Math.abs(-dx * s + dy * c), fwd = Math.abs(dx * c + dy * s);
+    if (fwd >= 1.2) continue;
     const zk = LM > 1 ? roughAt(pt.x, pt.y) : 0, ps = pt.s ?? 1, life = WAKE.life * (1 + (WAKE_TURN.lifeK - 1) * clamp((ps - WAKE_TURN.straight) / (1 - WAKE_TURN.straight), 0, 1)) * (zk ? 1 + (RZ.wakeLife - 1) * zk : 1);
     if (age > life) continue;
-    const spread = age * (1.4 + pt.v * 0.12);
-    const c = Math.cos(pt.a), s = Math.sin(pt.a), dx = x - pt.x, dy = y - pt.y;
-    const lat = Math.abs(-dx * s + dy * c), fwd = Math.abs(dx * c + dy * s);
     // the trough right behind the boat and the two spreading wave lines
     const inTrough = lat < WAKE.width;
-    if (fwd < 1.2 && (inTrough || Math.abs(lat - spread) < WAKE.width)) {
+    if (inTrough || Math.abs(lat - spread) < WAKE.width) {
       const tk = clamp((ps - WAKE_TURN.straight) / (1 - WAKE_TURN.straight), 0, 1), fd = WAKE.fade + ((WAKE_TURN.fadeTurn ?? WAKE.fade) - WAKE.fade) * tk;   // d309: a turn's wake fades slower
       const k = Math.pow(1 - age / life, fd * (zk ? 1 - (1 - RZ.wakeFade) * zk : 1)) * Math.min(1, pt.v / 15) * ps * (zk && RZ.wakeHit ? 1 + (RZ.wakeHit - 1) * zk : 1);   // fresh wake, close behind the boat, hits hardest
       if (k > w) { w = k; ang = pt.a; line = !inTrough; fresh = age < WAKE_CAV.age && ps > WAKE_CAV.ps; hitAge = age; }
@@ -799,7 +802,7 @@ function wakeResParts(r) {
   if (m.wake == null && m.nobi != null) m.wake = Math.round((wakeHash((m.deashi || 1) + (m.nobi || 1) * 3 + (m.mawari || 1) * 7, 0x51ed) * 2 - 1) * W.boat);
   if (r.propWake == null) r.propWake = m.nobi != null ? Math.round((wakeHash((m.nobi || 1) + (m.deashi || 1) * 5, 0x7a3c ^ (r.no | 0)) * 2 - 1) * W.prop) : 0;
   const t = b.tilt || 0, tilt = t < 0 ? -t * W.tiltLow : -t * W.tiltUp;
-  const wt = r.body && r.body.rideWt != null ? r.body.rideWt : W.wtRef, wtv = clamp((wt - W.wtRef) * W.wtK, -W.wtMax, W.wtMax);
+  const wt = r.prof && r.prof.rideBody && r.prof.rideBody.weight != null ? r.prof.rideBody.weight : r.body && r.body.rideWt != null ? r.body.rideWt : W.wtRef, wtv = clamp((wt - W.wtRef) * W.wtK, -W.wtMax, W.wtMax);
   return { rider, boat: m.wake || 0, prop: r.propWake, tilt, weight: wtv, total: rider + (m.wake || 0) + r.propWake + tilt + wtv };
 }
 function wakeMul(r) { return clamp(1 - (wakeResParts(r).total - WAKE_RES.base) / 100, WAKE_RES.min, WAKE_RES.max); }
@@ -2395,6 +2398,9 @@ function raceFieldsInit(r) {
 // チルト: CPU riders mostly sit at −0.5 inside; the dash courses go 0 / +0.5 for 伸び, and now and then a rider
 // gambles on a big tilt (はね). The player picks their own in the settings. Called again once the course is known.
 const MID_FX = 2;   // d248: how strongly a 6艇 motor's 回り足 shows in its 中速 band (it used to be felt ×2.5 mid-turn only)
+// d509 ぶつかり耐性 (まえ 2026-12-27): 選手値 25 が基準（値は setsu.js QC_HIT、女王決定戦だけ）。ぶつけられた時に横へ飛ばされる強さと、舵が鈍る時間を割る。
+// 押す側の強さと転覆のしやすさには入れない
+const HIT_RES = { base: 25, k: 0.01 };
 const HANE = { tilt: 3, p: 0.06, sgP: 0.03 };   // d192: share of races where the 6枠 CPU goes 3.0 (はね)
 function fitMotor(r, course, again) {
   const b = r.b;
@@ -2404,8 +2410,9 @@ function fitMotor(r, course, again) {
   b.powerK = r.motor.powerK || 1; { const tf = tempFeet(waterEnv); b.tempLow = tf.tempLow; b.tempTop = tf.tempTop; }
   b.hullGrip = r.motor.hullGrip || 1; b.hullRide = r.motor.hullRide || 1; b.hullDrag = r.motor.hullDrag || 1;
   b.weightK = 1 - (1 - (r.motor.weightK || 1)) * (venueOf(VENUE.id).weightK || 1); b.weightGrip = r.motor.weightGrip || 1;
-  Object.assign(b, bodyRace(r.body ? r.body.height : SETSU.body.ref));
+  Object.assign(b, bodyRace(r.prof && r.prof.rideBody ? r.prof.rideBody.height : r.body ? r.body.height : SETSU.body.ref));   // d511 rideBody: 上田
   b.hayami = !!(r.prof && r.prof.hayami);   // d438
+  b.hitK = r.prof && r.prof.hitRes != null ? 1 + (r.prof.hitRes - HIT_RES.base) * HIT_RES.k : null;   // d509 ぶつかり耐性
   { // d409: how much the tilt gives this boat today (0–1) — from the motor it drew and the day's water, not from the race's random sequence
     const e = waterEnv || {}; let h = Math.floor((r.motor.deashi * 7919 + r.motor.nobi * 104729 + (r.motor.mawari || 1) * 15485863) * 1000) ^ (r.no * 40503) ^ Math.floor(((e.temp || 0) * 31 + (e.wind || 0) * 977 + (e.wave || 0) * 131 + (e.tideLv || 0) * 7) * 10);
     h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; b.tiltVar = ((t ^ t >>> 14) >>> 0) / 4294967296; }
@@ -3938,7 +3945,8 @@ function kimariteOf(w) {
 function resJudgeShow(f, st) {
   let el = $('resJudge');
   if (!el) { el = document.createElement('div'); el.id = 'resJudge'; $('resInfo').after(el); }
-  const pts = (k, n) => st ? `${(typeof SETSU !== 'undefined' ? SETSU[k] : 0) * n}点` : '減点';
+  const qc = st && typeof setsuIsQC === 'function' && setsuIsQC();   // d564: the QG's own table (待機行動違反 −3・不良航法 −7), as setsuRecord counts it
+  const pts = (k, n) => st ? `${(qc ? { foulPts: -3, furyoPts: -7 }[k] : typeof SETSU !== 'undefined' ? SETSU[k] : 0) * n}点` : '減点';
   const nm = r => `${r.player ? '★' : ''}${r.name || (r.player ? 'あなた' : '')}`;
   const rows = [];
   for (const r of f.boats) {
@@ -3959,7 +3967,7 @@ function resultShow(after) {
   const f = fleet, box = $('resBox'), tb = $('resBody'); tb.textContent = '';
   if (f.tm) tmCollect();   // d491
   const st = f.setsu && f.setsu.race;
-  $('resTitle').textContent = st ? `${st.day}日目 ${st.R}R ${st.kind || ''}` : f.tm ? `テスト No.${f.tm.no}` : f.playerNo ? `${f.playerNo}号艇で出走` : '6艇デモ';
+  $('resTitle').textContent = st ? `${(typeof setsuDayJa === 'function' && setsu && setsuDayJa(st.day) || st.day + '日目').replace(/（.*/, '')} ${st.R}R ${st.kind || ''}` : f.tm ? `テスト No.${f.tm.no}` : f.playerNo ? `${f.playerNo}号艇で出走` : '6艇デモ';
   const named = f.boats.some(r => r.name || r.player); box.querySelector('table').classList.toggle('noname', !named);
   const w = f.order[0];
   $('resInfo').textContent = w ? `決まり手：${kimarite()}　1着タイム ${w.skipped ? '—' : fmtRT(w.fin - f.raceStart)}${f.caution ? '　（事故のため着順確定）' : ''}${waterEnv ? `　${waterEnv.rain ? '雨 ' : ''}${windJa(waterEnv)} 波${waterEnv.wave}cm${waterEnv.stabilizer ? ' 安定板' : ''}${waterEnv.laps === 2 ? ' 周回短縮（2周）' : ''}` : ''}` : '';

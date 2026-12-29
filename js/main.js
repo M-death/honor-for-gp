@@ -28,6 +28,7 @@ const PERF_T = { sim: 0, draw: 0 };   // d283: the last frame's レース計算 
 function tick(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (typeof TM !== 'undefined' && TM.run) return;   // d491 テストモード「まとめて測る」: the races run behind the screen, nothing is drawn
+  if (typeof setsuSkip !== 'undefined' && setsuSkip) return;   // d550 「結果へ」: the watched race is being run on to its end
   if (typeof RPV !== 'undefined' && RPV.on) { rpvFrame(dt); return; }   // d228 ゲーム内リプレイ: the recorded race is drawn, nothing runs
   if(lab.active){
     if(!paused&&!lab.finished&&$('labSetup').hidden){

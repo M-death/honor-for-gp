@@ -414,7 +414,7 @@ function bgmConfig() {
   try { fetch('bgm/bgm.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j || !j.tracks) return;
     const tr = {};
-    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal', 'champ', 'champRp', 'gpDay', 'gpEve', 'gpNight']) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' || k === 'champ' || k === 'champRp' }; }
+    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal', 'champ', 'champRp', 'gpDay', 'gpEve', 'gpNight', 'qcFinal', ...Object.keys(j.tracks).filter(k => /^qcRace\d+$/.test(k))]) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' || k === 'champ' || k === 'champRp' }; }
     BGM.tr = tr; BGM.enabled = !!j.enabled; BGM.free = !!j.free; show(BGM.enabled);
   }).catch(() => {}); } catch (e) {}
 }
@@ -464,7 +464,10 @@ const bgmShown = id => $(id) && !$(id).hidden;
 const BGM_GP_TOD = { day: 'gpDay', evening: 'gpEve', night: 'gpNight' };
 function bgmGP() {
   if (!fleet || !fleet.setsu || typeof setsuIsGP !== 'function' || !setsuIsGP() || lab.active) return undefined;
-  const key = BGM_GP_TOD[typeof todNow === 'function' ? todNow() : 'day'];
+  const rc = fleet.setsu.race, qc = typeof setsuIsQC === 'function' && setsuIsQC() && rc, qcF = BGM.tr.qcFinal && qc && rc.kind === QC.final;   // d549 (まえ 2026-12-29: 瑞月の曲を優勝戦のBGMに): 女王決定戦は時間帯によらず専用の曲
+  // d563 (まえ 2026-12-29 18:26: 優勝戦以外のレースはこの曲からランダムで): one of qcRace1, qcRace2 … drawn once per race
+  if (qc && rc.kind !== QC.final && fleet.bgmPick === undefined) { const c = Object.keys(BGM.tr).filter(k => /^qcRace\d+$/.test(k)); fleet.bgmPick = c.length ? c[Math.floor(Math.random() * c.length)] : null; }
+  const key = qcF ? 'qcFinal' : qc && fleet.bgmPick ? fleet.bgmPick : BGM_GP_TOD[typeof todNow === 'function' ? todNow() : 'day'];
   if (!key || !BGM.tr[key]) return undefined;
   if (fleet.resShown || bgmShown('resBox')) return null;
   const cur = bgm.cur;
@@ -1009,7 +1012,7 @@ const PAD_MENU = { repeat0: 0.38, repeat: 0.14, stick: 0.55, scroll: 700 };
 const padNav = { surf: null, el: null, held: 0, t: 0 };
 function padMenuSurface() {
   let best = null, bz = -1;
-  for (const el of document.querySelectorAll('.overlay, #labSetup, #labRun, #rpChip, #gpDraw3d, #champScr')) {
+  for (const el of document.querySelectorAll('.overlay, #labSetup, #labRun, #rpChip, #gpDraw3d, #champScr, #galScr, #galView, #galNew, #helView')) {
     if (el.hidden || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
     const z = +getComputedStyle(el).zIndex || 0;
     if (z >= bz) { bz = z; best = el; }
@@ -1069,6 +1072,9 @@ function padMenu(g, down, edge, dt) {
   if (step && el && cols && items.includes(el)) {
     const i = items.indexOf(el), j = dir ? clamp(i + dir * cols, 0, items.length - 1) : clamp(i + side, 0, items.length - 1);
     padMenuMark(items[j]);
+  } else if (step && dir && el && el.closest('#setsuPick .g')) {   // d559: the rider cards — up/down go to the card above or below, then out of the grid
+    const gr = el.closest('.g'), R = e => e.getBoundingClientRect(), a = R(el), c = items.filter(e => gr.contains(e) && (R(e).top - a.top) * dir > 8).sort((p, q) => Math.abs(R(p).top - a.top) - Math.abs(R(q).top - a.top) || Math.abs(R(p).left - a.left) - Math.abs(R(q).left - a.left));
+    const out = items.filter(e => !gr.contains(e) && !!(gr.compareDocumentPosition(e) & 4) === dir > 0); padMenuMark(c[0] || (dir > 0 ? out[0] : out[out.length - 1]) || el);
   } else if (step && el) {
     const adjust = side && !dir && (el.tagName === 'SELECT' || el.tagName === 'INPUT' && el.type === 'range');
     if (adjust) {

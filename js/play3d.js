@@ -1827,8 +1827,9 @@ function frame3d(now) {
   visionStep();   // d422
   swellStep(dt);   // d300
   if (sun.castShadow) sun.shadow.camera.updateProjectionMatrix();
-  camera.updateMatrixWorld(); if (refl && mode !== 'top') renderReflection(w * dpr, h * dpr);   // 上空: the mirror would only show the sky
-  renderer.render(scene, camera);
+  camera.updateMatrixWorld(); if (refl && mode !== 'top' && !window.View3D.draw) renderReflection(w * dpr, h * dpr);   // 上空: the mirror would only show the sky
+  if (window.View3D.draw) window.View3D.draw({ THREE, renderer, scene, camera, actors, me, w, h, mode });   // d512: another picture of the same boats in place of this one
+  else renderer.render(scene, camera);
   if (window.recAfter3D) window.recAfter3D();   // d304 簡易リプレイ動画 (rec.js): copy this frame while it is fresh
 }
 

@@ -31,21 +31,22 @@ export function patchMaterial(m, tex, sex, finish = 'gloss') {
     sh.vertexShader = 'attribute float aHelm;\nvarying vec3 vHelmP;\nvarying float vHelm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHelmP = position; vHelm = aHelm;');
     sh.fragmentShader = 'uniform sampler2D helmMap;\nuniform vec3 helmC;\nuniform vec2 helmCut, helmCutB;\nuniform float helmR, helmMinEl, helmOn, helmRough, helmMetal, helmFlip;\nuniform vec3 helmFA, helmFB;\nvarying vec3 vHelmP;\nvarying float vHelm;\n' +
       sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
- float helmK = 0.0, helmSh = 1.0, helmM = 0.0; vec3 helmHC = vec3( 0.0 );
+ float helmK = 0.0, helmSh = 1.0, helmM = 0.0, helmV = 0.0; vec3 helmHC = vec3( 0.0 );
  { vec3 hd = vHelmP - helmC; float hr = length( hd ); hd /= max( hr, 1e-5 );
    vec3 bt = diffuseColor.rgb; float lum = dot( bt, vec3( 0.2126, 0.7152, 0.0722 ) ); float sat = max( bt.r, max( bt.g, bt.b ) ) - min( bt.r, min( bt.g, bt.b ) );
-   helmK = helmOn * smoothstep( 0.45, 0.8, vHelm ) * ( 1.0 - smoothstep( helmR * mix( helmCut.x, helmCutB.x, smoothstep( 0.0, 0.3, hd.z ) ), helmR * mix( helmCut.y, helmCutB.y, smoothstep( 0.0, 0.3, hd.z ) ), hr ) ) * smoothstep( 0.07, 0.24, lum ) * ( 1.0 - smoothstep( 0.05, 0.14, sat ) ) * smoothstep( helmMinEl - 0.04, helmMinEl + 0.04, hd.y );${ hasMask ? '\n   { vec3 hmk = texture2D( realMask, vMapUv ).rgb; helmK *= 1.0 - smoothstep( 0.02, 0.06, hmk.r + hmk.g + hmk.b ); }   // suit / vest zones (boat_actor realShader mask) are never helmet' : '' }
    vec2 huv = vec2( atan( hd.x, -hd.z ) * 0.15915494 + 0.5, 0.5 - asin( clamp( hd.y, -1.0, 1.0 ) ) * 0.31830989 );
-   vec4 ht = texture2D( helmMap, huv ); vec3 hc = ht.rgb; helmHC = hc; helmM = clamp( ( ht.a - 0.502 ) / 0.498, 0.0, 1.0 ); helmSh = clamp( lum / 0.74, 0.0, 1.12 );
+   vec4 ht = texture2D( helmMap, huv ); helmV = 1.0 - smoothstep( 0.3, 0.45, ht.a );   // d524: map alpha 64 = the design also paints the visor (mirror colour, own brightness)
+   helmK = helmOn * smoothstep( 0.45, 0.8, vHelm ) * ( 1.0 - smoothstep( helmR * mix( helmCut.x, helmCutB.x, smoothstep( 0.0, 0.3, hd.z ) ), helmR * mix( helmCut.y, helmCutB.y, smoothstep( 0.0, 0.3, hd.z ) ), hr ) ) * mix( smoothstep( ${ sex === 'f' || sex === 'female' ? '0.035, 0.09' : '0.07, 0.24' }, lum ) * ( 1.0 - smoothstep( 0.05, 0.14, sat ) * ( 1.0 - smoothstep( 0.4, 0.6, lum ) ) ), 1.0, helmV ) * smoothstep( helmMinEl - 0.04, helmMinEl + 0.04, hd.y );${ hasMask ? '\n   { vec3 hmk = texture2D( realMask, vMapUv ).rgb; helmK *= 1.0 - smoothstep( 0.02, 0.06, hmk.r + hmk.g + hmk.b ); }   // suit / vest zones (boat_actor realShader mask) are never helmet' : '' }
+   vec3 hc = ht.rgb; helmHC = hc; helmM = clamp( ( ht.a - 0.502 ) / 0.498, 0.0, 1.0 ); helmSh = mix( clamp( lum / 0.74, 0.0, 1.12 ), 1.0, helmV );
    diffuseColor.rgb = mix( diffuseColor.rgb, hc * helmSh, helmK ); }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
  if ( helmFlip > 0.5 && helmK * helmM > 0.0 ) {   // colour-shift paint: face-on = map colour → helmFA → helmFB at grazing angles
    float hf = smoothstep( 0.15, 0.85, 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ) );
    vec3 fc = hf < 0.5 ? mix( helmHC, helmFA, hf * 2.0 ) : mix( helmFA, helmFB, hf * 2.0 - 1.0 );
    diffuseColor.rgb = mix( diffuseColor.rgb, fc * helmSh, helmK * helmM ); }`)
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix( roughnessFactor, helmRough, helmK ); metalnessFactor = mix( metalnessFactor, helmMetal, helmK );');
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix( roughnessFactor, mix( helmRough, 0.07, helmV ), helmK ); metalnessFactor = mix( metalnessFactor, helmMetal, helmK );');
   };
-  m.customProgramCacheKey = () => 'hfgpRealHelm' + (prev ? prev.toString().length : 0);
+  m.customProgramCacheKey = () => 'hfgpRealHelm' + (sex === 'f' || sex === 'female' ? 'F' : 'M') + (prev ? prev.toString().length : 0);
   m.userData.helm = u; m.needsUpdate = true;
   return u;
 }

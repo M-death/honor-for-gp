@@ -1,0 +1,35 @@
+{
+ "schema": "hfgp-helmet-pack-v1",
+ "id": "ueda_crow",
+ "name": "ブラッククロウズ（漆黒の鴉）",
+ "character": "上田 勝子",
+ "auto_for_named": "ueda",
+ "selectable": true,
+ "finish": {
+  "name": "gloss",
+  "roughness": 0.18,
+  "metalness": 0
+ },
+ "flip": null,
+ "files": {
+  "male": {
+   "overlay": "overlay_male_4096.png",
+   "map": "map_male_2048.png",
+   "map_light": "map_male_1024.png",
+   "preview_base": "preview_base_male_2k.jpg"
+  },
+  "female": {
+   "overlay": "overlay_female_4096.png",
+   "map": "map_female_2048.png",
+   "map_light": "map_female_1024.png",
+   "preview_base": "preview_base_female_2k.jpg"
+  }
+ },
+ "recipe": {
+  "schema": "hfgp-helmet-v1",
+  "base": "#070709",
+  "finish": "gloss",
+  "parts": [],
+  "art": "art/ueda_crow"
+ }
+}

@@ -21,8 +21,31 @@
         0,
         9999
       ]
+    },
+    "qcFinal": {
+      "file": "qc_final.mp3",
+      "loop": [
+        13.04,
+        158.0
+      ]
+    },
+    "qcRace1": {
+      "file": "qc_race1.mp3",
+      "loop": [
+        0,
+        9999
+      ]
+    },
+    "qcRace2": {
+      "file": "qc_race2.mp3",
+      "loop": [
+        0,
+        9999
+      ]
     }
   },
   "note_champ": "d449: champ = グランプリ優勝セレモニー（まえの「Champagne on the Podium」2:59、セレモニーの時計に合わせて鳴る・enabled が false でも鳴る）。champRp = その後のエンドロール（リプレイ付き、「The Final Mark」2:32）。",
-  "note_gp": "d457: GP・GPシリーズのレース中の曲（enabled が false でも鳴る）。gpEve = 夕方（まえの「Burning Through The Rain」48k）。gpNight = 夜（「Run to the Moon」48k）。gpDay / gpNight を置けばその時間帯にも鳴る。ピット離れの合図（省略時はレースの始まり）から流し、曲が終わったら頭から。"
+  "note_gp": "d457: GP・GPシリーズのレース中の曲（enabled が false でも鳴る）。gpEve = 夕方（まえの「Burning Through The Rain」48k）。gpNight = 夜（「Run to the Moon」48k）。gpDay / gpNight を置けばその時間帯にも鳴る。ピット離れの合図（省略時はレースの始まり）から流し、曲が終わったら頭から。",
+  "note_qc": "d549: qcFinal = クイーンズグランプリの優勝戦（女王決定戦）だけの曲（まえの瑞月の曲、2:38、48k）。ピット離れの合図から頭（静かな出だし）で始まり、終わったら静かな出だしを飛ばして 13.04秒（バンドが入る所）へ戻る。",
+  "note_qcRace": "d563（まえ 2026-12-29 18:26）: クイーンズグランプリの優勝戦以外のレース（トライアル・順位決定戦）の曲。レースごとに qcRace1〜 からランダムに1曲。qcRace1 = 「ユーロビート英語」、qcRace2 = 「へさきひとつ前へ」（どちらもまえの曲、48k）。qcRace3 … を足せば候補が増える。"
 }

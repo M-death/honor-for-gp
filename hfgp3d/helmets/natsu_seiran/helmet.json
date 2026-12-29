@@ -1,0 +1,37 @@
+{
+ "schema": "hfgp-helmet-pack-v1",
+ "id": "natsu_seiran",
+ "name": "晴嵐（青空と雲・速水の筆文字と夏水の落書き）",
+ "character": "宇城 夏水",
+ "auto_for_named": "natsu",
+ "selectable": true,
+ "finish": {
+  "name": "gloss",
+  "roughness": 0.18,
+  "metalness": 0
+ },
+ "flip": null,
+ "files": {
+  "male": {
+   "overlay": "overlay_male_4096.png",
+   "visor_mask": "visor_male_4096.png",
+   "map": "map_male_2048.png",
+   "map_light": "map_male_1024.png",
+   "preview_base": "preview_base_male_2k.jpg"
+  },
+  "female": {
+   "overlay": "overlay_female_4096.png",
+   "visor_mask": "visor_female_4096.png",
+   "map": "map_female_2048.png",
+   "map_light": "map_female_1024.png",
+   "preview_base": "preview_base_female_2k.jpg"
+  }
+ },
+ "recipe": {
+  "schema": "hfgp-helmet-v1",
+  "base": "#1f78e0",
+  "finish": "gloss",
+  "parts": [],
+  "art": "art/natsu_seiran"
+ }
+}

@@ -169,7 +169,7 @@ function setsuFeet(q) {
 // the machine as the engine sees it. noisy: this race's spread (安定性); env: today's water/air
 function setsuMotor(q, env, noisy) {
   const mo = q.motor, bt = q.boat || { turn: 50, ride: 50, drag: 50 }, f = setsuFeet(q);
-  const min = SETSU.minWt[q.sex] || 52, w = setsuEffWt(q);
+  const min = SETSU.minWt[q.sex] || 52, w = q.named === 'ueda' ? QC_UEDA_BODY.weight : q.named === 'kai' ? QC_KAI_BODY.weight : setsuEffWt(q);
   const T = env ? env.temp : 20;
   return { deashi: motorMul(f.low, 'low'), mid: motorMul(f.mid, 'mid'), nobi: motorMul(f.top, 'top'),
            powerK: mo.cond * (noisy ? 1 + gauss() * (0.002 + (100 - mo.stab) / 100 * 0.008) : 1),
@@ -321,7 +321,7 @@ function champCheck() {
 // d447 (まえ 2026-12-14): the グランプリ優勝 screen — まえ's art (assets/champ_gp_2026.webp, phones the 1024 copy), the
 // winner's name on the left under 「2026」. BGM: CHAMP_SCREEN.bgm (a bgm.json scene name) when the track exists
 CHAMP_SCREEN.art = { 'グランプリ優勝戦': { pc: 'assets/champ_gp_2026.webp', phone: 'assets/champ_gp_2026_s.webp' },
-  '女王決定戦': { pc: 'assets/champ_qc_2026.webp', phone: 'assets/champ_qc_2026_s.webp' } };   // d478: 仮の絵（まえの絵が届いたら差し替え）
+  '女王決定戦': { pc: 'assets/champ_qc_queens.webp', phone: 'assets/champ_qc_queens_s.webp', win: { l: .212, t: .738, w: .228 }, veil: true } };   // d540 (まえ 2026-12-29: セレモニーは歴代女王の実名が並ぶので大会名も本当の名前で、ティアラを出す)。絵はまえの作（d561）。win = リプレイの窓（ブイと引き波を隠さない）、veil = 名前の後ろを暗くする。前の絵は tools/champ_qc
 CHAMP_SCREEN.bgm = 'champ';
 // d448 (まえ 2026-12-14: 3分近い曲ができた、間を持たせる → 歴代GP優勝者（本当の名前、敬意として）が縦に流れて最後に 2026 ユーザー名):
 // the ceremony — ① the art + name ② my 節 card ③ the roll of every Grand Prix champion since 1986 (Star Wars style crawl)
@@ -338,7 +338,7 @@ const QC_ROLL = [[2012, '三浦 永理'], [2013, '平山 智加'], [2014, '日�
   [2019, '今井 美亜'], [2020, '平高 奈菜'], [2021, '田口 節子'], [2022, '田口 節子'], [2023, '浜田 亜理沙'], [2024, '遠藤 エミ'], [2025, '鎌倉 涼']];
 // the ceremony's words per final: the roll, its heading, where my titles are kept
 const CHAMP_EV = { 'グランプリ優勝戦': { roll: GP_ROLL, rollT: 'GRAND PRIX　歴代王者', hall: 'honorGP.gpChamps', rp: 'グランプリ優勝戦　リプレイ' },
-  '女王決定戦': { roll: QC_ROLL, rollT: 'QUEEN　歴代女王', hall: 'honorGP.qcChamps', rp: '女王決定戦　リプレイ' } };
+  '女王決定戦': { roll: QC_ROLL, rollT: 'クイーンズクライマックス　歴代女王', hall: 'honorGP.qcChamps', rp: 'クイーンズクライマックス優勝戦　リプレイ' } };
 const champEv = k => CHAMP_EV[k] || CHAMP_EV['グランプリ優勝戦'];
 const CHAMP_HALL = { key: 'honorGP.gpChamps', year: 2026,
   load() { try { return JSON.parse(localStorage.getItem(this.key) || '[]'); } catch (e) { return []; } },
@@ -406,14 +406,14 @@ async function champRpOpen(hero, box) {
   if (has3) { rpvDisp(true); rpvCamSet('v3:direct'); } else { if (hero) fleet.focus = hero; rpvCamSet('follow'); }
   let k = -1, mode = null, closed = false, zT = 0, play = null;
   const cut = () => { k = (k + 1) % cuts.length; RPV.t = cuts[k][1]; RPV.rate = 1; REC.dir = null; lab.textContent = cuts[k][0]; };
-  const rect = () => { const r = box.getBoundingClientRect(), W = CHAMP_SCREEN.win, w = r.width * W.w, s = w / innerWidth;
+  const rect = () => { const r = box.getBoundingClientRect(), W = (CHAMP_SCREEN.art[CHAMP_SCREEN.kind] || {}).win || CHAMP_SCREEN.win, w = r.width * W.w, s = w / innerWidth;
     return { x: r.left + r.width * W.l, y: r.top + r.height * W.t, w, h: innerHeight * s, s }; };
   let gi = 0, last = 0;
   const tick = now => { if (closed) return; if (!RPV.on) return ctl.close();
     if (now - last > 70) { last = now; gr.style.backgroundImage = `url(${grain[gi++ % grain.length]})`; gr.style.backgroundPosition = `${Math.random() * 160 | 0}px ${Math.random() * 160 | 0}px`;
       if (!play) fl.style.opacity = (Math.random() < .12 ? .1 + Math.random() * .12 : Math.random() * .05).toFixed(3); }
     try { const g = [...(navigator.getGamepads() || [])].find(x => x && x.connected); if (g) RPV.padPrev = g.buttons.map(b => b.pressed); } catch (e) {}   // the replay's own pad keys stay quiet
-    if (play) { if (RPV.t >= play.t1 - .02) { RPV.t = play.t1 - .02; RPV.play = false; } else RPV.play = true; }   // the end: hold the last frame
+    if (play) { if (RPV.t >= play.t1 - .02) { if (play.from != null) { RPV.t = play.from; REC.dir = null; } else { RPV.t = play.t1 - .02; RPV.play = false; } } else RPV.play = true; }   // the end: hold the last frame
     else { RPV.play = true; if (k < 0 || RPV.t >= cuts[k][2]) cut(); }
     requestAnimationFrame(tick); };
   const ctl = {
@@ -428,7 +428,7 @@ async function champRpOpen(hero, box) {
     },
     get mode_() { return mode; },
     // after the ceremony: the whole race in colour under the end roll, the camera on the winner; holds the last frame
-    play() {
+    play(loop) {   // loop (d542): start again from just before the slit instead of holding the last frame
       if (closed) return;
       B.classList.remove('mono'); st.setProperty('--crp', 'none'); st.setProperty('--crpz', '59'); clearTimeout(zT);
       Object.assign(ui.style, { transition: 'none', left: '0px', top: '0px', width: innerWidth + 'px', height: innerHeight + 'px' });
@@ -436,7 +436,7 @@ async function champRpOpen(hero, box) {
       lab.style.cssText = "left:3%;top:4%;font-size:min(1.8vw,3vh);color:#ffe3a0;opacity:.85";
       lab.textContent = champEv(CHAMP_SCREEN.kind).rp;
       const P = RPV.P; RPV.t = P.t0; RPV.rate = 1; REC.dir = null; if (!has3 && hero) fleet.focus = hero;
-      play = { t1: P.t1 };
+      play = { t1: P.t1, from: loop ? Math.max(P.t0, -1.5) : null };
     },
     close() {
       if (closed) return; closed = true; clearTimeout(zT);
@@ -503,20 +503,24 @@ function champEndRoll(withRp, done) {
 // d449 (まえ 2026-12-14: 優勝しなくても見れないかな？): 開発版だけの「優勝セレモニー試写」 — a throwaway GP (nothing saved, the real
 // save is left alone) run straight to the グランプリ優勝戦, the final raced by CPUs at full speed, then whoever won gets the ceremony
 // and the end roll as if it were the player. Then back to the menu
-function champPreview() {
+function champPreview(who) {   // who (d542): a key of QC_ENDING.rank = the QG ending as her
   if (CHAMP_SCREEN.preview || typeof setsuNew !== 'function') return;
   if (fleet) quitFleet();
-  CHAMP_SCREEN.preview = true; initAudio();
+  const qc = typeof who === 'string', fk = qc ? '女王決定戦' : 'グランプリ優勝戦'; CHAMP_SCREEN.preview = qc ? { who } : true; initAudio();
   $('pmenu').hidden = true; paused = true;
-  toast('優勝セレモニー試写', 'グランプリ優勝戦を走らせています…', 'info');
+  toast('優勝セレモニー試写', fk + 'を走らせています…', 'info');
   setTimeout(() => {
     try {
       const sv = setsuLoad(), svMe = sv && sv.racers && sv.racers.find(q => q.player);   // d450 (まえ: 試写ってなに？): the player's own name, not 「試写」
-      setsuNew((svMe && svMe.name) || ($('setsuName') && $('setsuName').value.trim().slice(0, 12)) || 'YOU', 'TOP', 'gp', { gpRank: 1 });
-      while (setsu.day < setsuDays()) { if (setsu.day > 0) for (const r of setsuToday()) if (!r.result) setsuRecord(r, setsuQuick(r, false)); setsuNextDay(); }
-      for (const r of setsuToday()) if (!r.result && r.kind !== 'グランプリ優勝戦') setsuRecord(r, setsuQuick(r, false));
+      const nm = (svMe && svMe.name) || ($('setsuName') && $('setsuName').value.trim().slice(0, 12)) || 'YOU'; let f = null;
+      for (let k = 0; k < (qc ? 40 : 1); k++) {   // QG: until she is in the final
+        if (qc) setsuNew(nm, 'TOP', 'qc', { gpRank: QC_ENDING.rank[who], sex: 'f' }); else setsuNew(nm, 'TOP', 'gp', { gpRank: 1 });
+        while (setsu.day < setsuDays()) { if (setsu.day > 0) for (const r of setsuToday()) if (!r.result) setsuRecord(r, setsuQuick(r, false)); setsuNextDay(); }
+        f = setsuToday().find(r => r.kind === fk); if (f && setsuHasMe(f)) break;
+      }
+      for (const r of setsuToday()) if (!r.result && r.kind !== fk) setsuRecord(r, setsuQuick(r, false));
       for (const e of document.querySelectorAll('#gpDraw3d')) e.remove();
-      const f = setsuToday().find(r => r.kind === 'グランプリ優勝戦'); if (!f) throw new Error('no final');
+      if (!f) throw new Error('no final');
       setsuRun(f, false); paused = true;
       const step = () => {   // the race, faster than real time, a slice per frame (the picture keeps moving)
         if (!CHAMP_SCREEN.preview) return;
@@ -536,7 +540,7 @@ function champPreviewEnd() {
 // drop the kept 優勝戦 log
 function champRpDrop() { if (CHAMP_SCREEN.vr) { CHAMP_SCREEN.vr = null; try { VR.discard(); } catch (e) {} } }
 CHAMP_SCREEN.show = (ctx, done) => {
-  const art = CHAMP_SCREEN.art[ctx.kind]; if (!art) { champRpDrop(); return champPlaceholder(ctx, done); }
+  const art = CHAMP_SCREEN.art[ctx.kind]; if (!art) { if (!(setsu.titles || []).some(x => !x.shown && CHAMP_SCREEN.art[x.kind])) champRpDrop(); return champPlaceholder(ctx, done); }
   const EV = champEv(ctx.kind); CHAMP_SCREEN.kind = ctx.kind; CHAMP_HALL.key = EV.hall;
   const T = CHAMP_SCREEN.time, small = typeof isPhone === 'function' ? isPhone() : innerWidth < 900, esc = setsuEsc;
   const hall = ctx.champ.isPlayer ? CHAMP_HALL.add(ctx.champ.name) : CHAMP_HALL.load(), mine = hall.filter(h => h.name === ctx.champ.name).length;
@@ -549,7 +553,7 @@ CHAMP_SCREEN.show = (ctx, done) => {
     @keyframes champRoll{from{transform:translateY(0)}to{transform:translateY(-100%)}}</style>
     <div class="st on" id="cs1"><div id="champBox" style="position:relative;width:min(100vw,177.7vh);aspect-ratio:1672/941;transform:scale(1.06);transition:transform 3s cubic-bezier(.2,.7,.2,1)">
       <img src="${small ? art.phone : art.pc}" alt="" style="position:absolute;inset:0;width:100%;height:100%;display:block">
-      <div id="champName" style="position:absolute;left:6%;width:42%;top:53%;text-align:center;opacity:0;transform:translateY(12px);transition:opacity .9s,transform .9s;${gold}">
+      <div id="champName" style="position:absolute;left:6%;width:42%;top:${art.veil ? 51.5 : 53}%;${art.veil ? 'padding:1.2% 0;background:radial-gradient(ellipse 50% 58% at 50% 50%,rgba(0,4,20,.8) 35%,rgba(0,4,20,.45) 70%,transparent);' : ''}text-align:center;opacity:0;transform:translateY(12px);transition:opacity .9s,transform .9s;${gold}">
         <div style="font-size:min(4.6vw,8.2vh);font-weight:700;letter-spacing:.12em">${esc(ctx.champ.name)}</div>
         <div style="font-size:min(1.6vw,2.8vh);margin-top:.6em;letter-spacing:.2em;opacity:.85">${esc(ctx.venueName)}　${ctx.champ.lane ? ctx.champ.lane + '号艇' : ''}${mine > 1 ? `　${mine}度目の戴冠` : ''}</div></div></div></div>
     <div class="st" id="cs2"><div style="${gold};text-align:center;font-size:min(2.8vw,4.6vh)">
@@ -557,7 +561,7 @@ CHAMP_SCREEN.show = (ctx, done) => {
       <div style="font-size:.8em;opacity:.8;margin-bottom:.8em">${setsu && setsu.realFinal ? "第41回グランプリ優勝戦（実際の出走メンバーで再現）" : `賞金${ctx.champ.gpRank || "—"}位から出場`}</div>
       <table><thead><tr><th></th><th>レース</th><th>枠</th><th>ST</th><th>着</th></tr></thead><tbody>${(ctx.runs || []).map(x => `<tr><td>${esc(x.day)}</td><td>${esc(x.kind)}</td><td>${x.waku}</td><td>${x.st == null ? '' : x.st < 0 ? 'F' : x.st.toFixed(2).replace(/^0/, '')}</td><td style="font-weight:700;${x.place === 1 ? 'color:#ffd34d' : ''}">${x.mark || x.place || ''}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="st" id="cs3" style="perspective:min(90vh,800px)">
-      <div style="position:absolute;top:6%;left:0;right:0;text-align:center;${gold};font-size:min(2.6vw,4.4vh);letter-spacing:.4em;z-index:2">${EV.rollT}</div>
+      <div style="position:absolute;top:6%;left:0;right:0;text-align:center;${gold};font-size:min(2.6vw,4.4vh);letter-spacing:${EV.rollT.length > 16 ? '.18em' : '.4em'};z-index:2">${EV.rollT}</div>
       <div style="position:absolute;left:50%;bottom:0;width:min(84vw,1100px);height:130%;transform:translateX(-50%) rotateX(24deg);transform-origin:50% 100%;overflow:hidden;-webkit-mask-image:linear-gradient(to top,#000 55%,transparent 92%);mask-image:linear-gradient(to top,#000 55%,transparent 92%)">
         <div id="champRoll" style="position:absolute;left:0;right:0;top:100%;text-align:center;${gold};font-size:min(7.5vw,12vh);line-height:1.9">
           <div style="display:inline-grid;grid-template-columns:auto auto;column-gap:1.2em;text-align:left">${EV.roll.map(([y, n]) => `<span style="opacity:.75">${y}</span><span>${esc(n)}</span>`).join('')}
@@ -588,8 +592,8 @@ CHAMP_SCREEN.show = (ctx, done) => {
     if (over) return; over = true; CHAMP_SCREEN.clock = null;
     d.style.opacity = 0;
     const end = () => { if (rp) rp.close(); champRpDrop(); setTimeout(() => { d.remove(); done(); }, 50); };
-    setTimeout(() => { d.style.display = 'none'; if (!(ctx.champ.isPlayer || CHAMP_SCREEN.preview)) return end();   // d461: someone else's title — no end roll
-      if (rp) rp.play(); champEndRoll(!!rp, end); }, 600);
+    setTimeout(() => { d.style.display = 'none'; if (!(ctx.champ.isPlayer || CHAMP_SCREEN.preview)) { if (ctx.champ.named === 'mitsuki' && ctx.kind === '女王決定戦' && typeof oniScreen === 'function') { if (rp) { rp.close(); rp = null; } const oni = () => oniScreen(ctx, end); return typeof qcMitsukiOn === 'function' && qcMitsukiOn(ctx) ? qcMitsukiRoll(oni) : oni(); } return end(); }   // d461: someone else's title — no end roll
+      const qe = ctx.kind === '女王決定戦' && typeof qcEndRoll === 'function'; if (rp) rp.play(qe); (qe ? qcEndRoll(ctx, !!rp, end) : champEndRoll(!!rp, end)); }, 600);   // d542: QG は漫画つき（ending.js）
   };
   d.addEventListener('click', e => { if (e.target === ok) return; if (stage < 5) skip(); });
   ok.addEventListener('click', finish);
@@ -605,6 +609,8 @@ CHAMP_SCREEN.show = (ctx, done) => {
   if (im.decode) im.decode().then(go, go); else go();
   setTimeout(() => { nm.style.opacity = 1; nm.style.transform = 'none'; }, 1500);
   try { if (typeof bgmLoad === 'function') bgmLoad(CHAMP_SCREEN.bgm); } catch (e) {}
+  if (ctx.kind === '女王決定戦' && (ctx.champ.isPlayer || CHAMP_SCREEN.preview) && typeof qcEndPreload === 'function') qcEndPreload(ctx);
+  if (typeof qcMitsukiOn === 'function' && !CHAMP_SCREEN.preview && qcMitsukiOn(ctx)) qcMitsukiPreload();
   enter(1); requestAnimationFrame(tick);
   // the replay comes up when its file is ready (a second or two); the window waits for the art to settle
   champRpOpen(ctx.champ.lane, box).then(c => { if (!c) return; if (over) return c.close(); setTimeout(() => { if (over) return c.close(); rp = c; rpMode(); }, Math.max(0, 3000 - clock() * 1000)); });
@@ -622,20 +628,102 @@ function champPlaceholder(ctx, done) {
 let setsuTab = 'ban', setsuPre = null;   // setsuPre: the race of mine waiting to start (pre-race panel)
 function setsuOpen() { paused = true; $('setsu').hidden = false; setsuRender(); }
 function setsuHide() { $('setsu').hidden = true; }
-// run the day forward: instant results until a race that needs me (mine, or one marked to watch)
-function setsuAdvance(mode = 'step') {
-  if (!setsu) return;
-  if (setsu.day === 0) { setsuNextDay(); if (mode !== 'setsu') return; }
-  for (const race of setsuToday()) {
-    if (race.result) continue;
-    const mine = setsuHasMe(race) && !setsuMe().kikyo;   // d446: 即日帰郷 — my races go on without me
-    if (mine && mode === 'step') { setsuPre = race; setsuRender(); return; }
-    if (!mine && race.watch && mode === 'step') { setsuRun(race, false); return; }
-    setsuRecord(race, setsuQuick(race, mine));
+// run the day forward until a race that needs me (mine, or one marked to watch).
+// d551 (まえ 2026-12-29: 瑞月がやたら弱くなってる、自分が走らないのもちゃんとシミュレートして): the races I don't ride were drawn by lot
+// (setsuQuick: 級 × course × motor — it knows nothing of a named rider's own racing). Now every one is run on the water, out of
+// sight, by the same engine as a watched race. setsuQuick is left for the 試写, 「残りは抽選」 and as the net if a race breaks.
+async function setsuAdvance(mode = 'step') {
+  if (!setsu || setsuSkip) return;
+  if (setsu.day === 0 && mode !== 'setsu') { setsuNextDay(); return; }
+  const S = setsu, bg = setsuBgOpen(mode); let watch = null;
+  try {
+    for (;;) {
+      for (const race of setsuToday()) {
+        if (race.result) continue;
+        const mine = setsuHasMe(race) && !setsuMe().kikyo;   // d446: 即日帰郷 — my races go on without me
+        if (mine && mode === 'step') { setsuPre = race; return; }
+        if (!mine && race.watch && mode === 'step') { watch = race; return; }
+        const res = bg.lots ? setsuQuick(race, mine) : await setsuBgRace(race, mine, bg);
+        if (setsu !== S || !res) return;   // 止める: this race hasn't been run
+        setsuRecord(race, res); bg.n++;
+        if (!bg.lots) setsuSave();
+      }
+      if (mode !== 'setsu' || setsu.day >= setsuDays()) return;
+      setsuNextDay();
+    }
+  } finally {
+    bg.close();
+    if (setsu === S) { setsuSave(); if (watch) setsuRun(watch, false); else setsuRender(); }
   }
-  setsuSave();
-  if (mode === 'setsu' && setsu.day < setsuDays()) { setsuNextDay(); setsuAdvance('setsu'); return; }
+}
+// おまかせ（安全運転） for the race on the screen
+async function setsuAuto(race) {
+  if (!race || race.result || setsuSkip) return;
+  const S = setsu, bg = setsuBgOpen('mine'); let res = null;
+  try { res = await setsuBgRace(race, true, bg); } finally { bg.close(); }
+  if (setsu !== S) return;
+  if (res) { setsuPre = null; setsuRecord(race, res); setsuSave(); setsuMyToast(race); }
   setsuRender();
+}
+// the wait screen: which race, how far, 止める / 残りは抽選 (the latter only when several are left)
+function setsuBgOpen(mode) {
+  const bg = { n: 0, stop: false, lots: false, tot: 0, close: () => {} };
+  if (mode === 'mine') bg.tot = 1;
+  else for (const r of setsuToday()) { if (r.result) continue; if (mode === 'step' && (r.watch || setsuHasMe(r) && !setsuMe().kikyo)) break; bg.tot++; }
+  if (!bg.tot && mode !== 'setsu') return bg;
+  if (fleet) { quitFleet(); paused = true; }
+  setsuSkip = bg;   // the page's own loop waits (main.js tick), setsuRender too
+  const cv = document.createElement('div'); cv.id = 'skipWait'; cv.setAttribute('role', 'status');
+  cv.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(5,8,14,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5em;color:#fff;font:600 18px/1.5 system-ui,sans-serif;text-align:center;padding:12px';
+  cv.innerHTML = `<div id="skipRace"></div><div id="skipMsg" style="font-size:14px;opacity:.75;min-height:1.5em"></div><div style="width:min(260px,70vw);height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden"><div id="skipBar" style="height:100%;width:0;background:#fff"></div></div><div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost" id="skipStop">止める</button><button class="btn ghost" id="skipLots"${mode === 'setsu' || bg.tot >= 3 ? '' : ' hidden'}>残りは抽選ですぐ決める</button></div>`;
+  document.body.appendChild(cv);
+  const box = $('setsu'); box.inert = true;
+  $('skipStop').addEventListener('click', () => { bg.stop = true; });
+  $('skipLots').addEventListener('click', () => { bg.lots = true; });
+  bg.show = (race, F, msg) => {
+    $('skipRace').textContent = `${setsuDayJa(setsu.day)} ${race.R}R ${race.kind} を走らせています`;
+    $('skipMsg').textContent = msg + (mode === 'setsu' || bg.tot < 2 ? '' : `　（${bg.n + 1} / ${bg.tot}）`);
+    const lead = F ? Math.max(0, ...F.boats.map(r => r.laps || 0)) : 0, k = !F ? 0 : F.order.length ? 0.95 : F.raceStart && time >= F.raceStart ? 0.35 + 0.6 * lead / (waterEnv && waterEnv.laps || 3) : 0.1;
+    $('skipBar').style.width = Math.round(100 * (mode === 'setsu' ? k : (bg.n + k) / bg.tot)) + '%';
+  };
+  bg.close = () => { setsuSkip = null; cv.remove(); box.inert = false; last = performance.now(); };
+  return bg;
+}
+// one race out of sight, a slice at a time → its result, null when stopped. mine = おまかせ（安全運転）: my boat aims its start late
+// and picks no fights; a run where it still had an accident or an F is run again (the screen says it has none)
+async function setsuBgRace(race, mine, bg) {
+  const me = setsuMe(), vl0 = vlOn;
+  const quiet = fn => { const real = { toast, jkSay, resultShow, sfxHit, sfxCapsize, sfxWillie }; toast = jkSay = resultShow = sfxHit = sfxCapsize = sfxWillie = () => {}; try { return fn(); } finally { ({ toast, jkSay, resultShow, sfxHit, sfxCapsize, sfxWillie } = real); } };
+  const rec = vl0 && setsuIsGP() && !!CHAMP_SCREEN.art[race.kind];   // the big final is recorded: its ceremony plays it
+  const drop = () => { try { if (VR && !CHAMP_SCREEN.vr) VR.discard(); } catch (e) {} };
+  const away = () => { fleet = null; waterEnv = null; wake.length = 0; spray.length = 0; jk.q.length = 0; $('jk').hidden = true; $('clock').hidden = true; $('order').hidden = true; refreshFleetUi(); };
+  bg.show(race, null, '準備中');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    for (let k = 0; k < 3; k++) {
+      const rows = setsuRows(race, false), env = setsuWaterEnv(setsuRaceEnv(race)); let left = 120 * 500;
+      if (mine) { const r = rows.find(r => r.sid === me.id); r.temper = 'calm'; r.prof = { ...r.prof, stCls: { shift: 0.08, sd: 0.02, dent: 0 }, flyRisk: 0, ...(me.tilt != null && r.prof.tilt == null ? { tilt: me.tilt } : null) }; }
+      quiet(() => { vlOn = rec; try { if (setsuPitSkip()) startFixedRace(rows, null, { setsu: { race }, env }); else startEntry(null, 'race', { rows, setsu: { race }, env }); } finally { vlOn = vl0; } if (!rec) drop(); });
+      const F = fleet; let wEnv = waterEnv; away();
+      while (!F.resShown && left > 0) {
+        if (bg.stop || bg.lots) { if (rec) drop(); return bg.stop ? null : setsuQuick(race, mine); }
+        const until = performance.now() + 45; fleet = F; waterEnv = wEnv;
+        quiet(() => { while (!F.resShown && left-- > 0 && performance.now() < until) fleetStep(1 / 120); });
+        wEnv = waterEnv;
+        bg.show(race, F, !F.raceStart || time < F.raceStart ? 'スタート前' : F.order.length ? 'ゴール' : `先頭 ${Math.min(waterEnv && waterEnv.laps || 3, Math.max(...F.boats.map(r => r.laps || 0)) + 1)}周目`);
+        fleet = null; waterEnv = null;
+        await new Promise(r => setTimeout(r, 0));
+      }
+      if (!F.resShown) break;
+      fleet = F; waterEnv = wEnv;
+      const res = setsuReadFleet(F, race, false);
+      if (mine && res.marks[me.id]) { if (rec) drop(); away(); continue; }
+      if (rec && VR && VR.has()) { VR.refreshResults(); setsuKeepLog(race, res, false); }
+      away(); return res;
+    }
+  } catch (e) { console.warn('setsu race', e); }
+  vlOn = vl0; away(); if (rec) drop();
+  return setsuQuick(race, mine);
 }
 function setsuNextDay() {
   if (setsu.day >= setsuDays()) return;
@@ -682,6 +770,18 @@ function setsuRun(race, ride) {
 // the race on the water is over: read the result off the fleet
 function setsuRaceDone(abandon) {
   const f = fleet, race = f.setsu.race;
+  const res = setsuReadFleet(f, race, abandon);
+  if (runLog) runLogEnd('節間');
+  const keep = setsuKeepLog(race, res, abandon);
+  fleet = null; waterEnv = null; $('order').hidden = true; refreshFleetUi();
+  setsuRecord(race, res); setsuSave();
+  if (CHAMP_SCREEN.preview) for (const x of setsu.titles || []) { if (!CHAMP_SCREEN.art[x.kind]) x.shown = true; }   // 試写: the GP final's ceremony only
+  else if (keep && !(setsu.titles || []).some(x => !x.shown && champWants(x))) champRpDrop();   // no ceremony for it
+  if (res.self) setsuMyToast(race);
+  setsuOpen();
+}
+// the result of a race that was really run, read off its boats
+function setsuReadFleet(f, race, abandon) {
   const res = { order: [], marks: {}, st: {}, fouls: {}, self: !!f.playerNo };
   for (const r of f.rank) {
     res.st[r.sid] = r.st;
@@ -699,22 +799,42 @@ function setsuRaceDone(abandon) {
   // still out on the course (cut short): in their running order
   for (const r of f.rank) if (!res.marks[r.sid] && !res.order.includes(r.sid)) res.order.push(r.sid);
   for (const id of race.entries) if (setsu.racers[id].kikyo) res.marks[id] = '欠';   // d446: 即日帰郷, the lane was empty
-  if (runLog) runLogEnd('節間');
+  return res;
+}
+// a final's log for its ceremony (made while its fleet is still here)
+function setsuKeepLog(race, res, abandon) {
   // d449: my ride in a final with a ceremony — keep its log for the ceremony's replay (made now, while the fleet is still here)
   const keep = (res.self || CHAMP_SCREEN.preview || setsu.grade === 'gp' || setsu.grade === 'qc') && !abandon && CHAMP_SCREEN.art[race.kind] && typeof VR !== 'undefined' && VR.has && VR.has();
   if (keep) { try { const R = VR.rec; if (R.state === 'RECORDING') { if (R.endT == null) VR.finish('partial', time, '優勝戦'); VR.coast(); } CHAMP_SCREEN.vr = VR.file(null); if (typeof bgmLoad === 'function') bgmLoad(CHAMP_SCREEN.bgm); } catch (e) { CHAMP_SCREEN.vr = null; } }
-  fleet = null; waterEnv = null; $('order').hidden = true; refreshFleetUi();
-  setsuRecord(race, res); setsuSave();
-  if (CHAMP_SCREEN.preview) for (const x of setsu.titles || []) { if (!CHAMP_SCREEN.art[x.kind]) x.shown = true; }   // 試写: the GP final's ceremony only
-  else if (keep && !(setsu.titles || []).some(x => !x.shown && champWants(x))) champRpDrop();   // no ceremony for it
-  if (res.self) setsuMyToast(race);
-  setsuOpen();
+  return keep;
 }
-// 観戦をやめる: the rest of this race is worked out instantly
+// 「結果へ」(観戦中). d550 (まえ 2026-12-29「それまでのレース展開関係なしにテキトーな順位にいれかわってる」): it used to throw this race away and
+// draw a fresh result (setsuQuick). Now the very same race is run on to its end out of sight, as fast as the machine goes
+// (the frame loop stands still meanwhile, main.js tick), and its own result board comes up
+let setsuSkip = null;
 function setsuSkipWatch() {
-  const race = fleet.setsu.race;
-  fleet = null; waterEnv = null; $('order').hidden = true; refreshFleetUi();
-  setsuRecord(race, setsuQuick(race, false)); setsuSave(); setsuOpen();
+  if (setsuSkip || !fleet || !fleet.setsu || fleet.resShown) return;
+  const F = setsuSkip = fleet, real = { toast, jkSay, resultShow, sfxHit, sfxCapsize, sfxWillie };
+  const quiet = fn => { toast = jkSay = resultShow = sfxHit = sfxCapsize = sfxWillie = () => {}; try { return fn(); } finally { ({ toast, jkSay, resultShow, sfxHit, sfxCapsize, sfxWillie } = real); } };
+  paused = true; updateAudioAll(); hapticsStop();   // engines and music off
+  const cv = document.createElement('div'); cv.id = 'skipWait'; cv.setAttribute('role', 'status');
+  cv.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(5,8,14,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5em;color:#fff;font:600 18px/1.5 system-ui,sans-serif;text-align:center';
+  cv.innerHTML = '<div>続きを早送りしています</div><div id="skipMsg" style="font-size:14px;opacity:.75;min-height:1.5em"></div>'; document.body.appendChild(cv);
+  let left = 120 * 500;
+  const end = () => {
+    setsuSkip = null; cv.remove(); if (fleet !== F) return;
+    jk.q.length = 0; $('jk').hidden = true; $('clock').hidden = true; paused = false; last = performance.now();
+    F.resShown = true; resultShow(() => setsuRaceDone());
+  };
+  const step = () => {
+    if (fleet !== F) return end();
+    try { const until = performance.now() + 45; quiet(() => { while (!F.resShown && left-- > 0 && performance.now() < until) fleetStep(1 / 120); }); }
+    catch (e) { console.warn('skip watch', e); left = 0; }
+    if (F.resShown || left <= 0) return end();
+    const m = $('skipMsg'); if (m) m.textContent = SS.phase === 'entry' || !F.raceStart || time < F.raceStart ? 'スタート前' : F.order.length ? 'ゴール' : `先頭 ${Math.min(waterEnv && waterEnv.laps || 3, Math.max(...F.boats.map(r => r.laps || 0)) + 1)}周目`;
+    setTimeout(step, 0);
+  };
+  setTimeout(step, 30);
 }
 
 /* ---- screen ---- */
@@ -731,12 +851,12 @@ function setsuRaceTable(race) {
     const q = setsu.racers[id];
     const run = res ? q.runs.find(x => x.day === race.day && x.R === race.R) : null;
     const st = res && res.st[id] != null ? (res.st[id] < 0 ? 'F' + (-res.st[id]).toFixed(2).slice(1) : res.st[id].toFixed(2).replace(/^0/, '')) : '';
-    return `<tr class="${q.player ? 'me' : ''}"><td>${setsuChip(i)}</td><td class="nm">${setsuEsc(q.name)}<small> ${q.sex === 'f' ? '♀' : ''}${q.height ? q.height + 'cm ' : ''}${setsuEffWt(q)}kg${setsuBestCourse(q) ? ` 得意${setsuBestCourse(q)}c` : ''}</small></td><td${setsuIsQC() ? ' style="white-space:nowrap"' : ''}>${setsuIsQC() ? q.gpRank + '位' : setsuClsJa(q.cls)}</td><td class="num">${setsuRateFor(q, race).toFixed(2)}</td><td class="num">${setsuMotorTag(q)}<small>(${q.motor.m2}%)</small> <small>${['low', 'mid', 'top'].map(k => setsuEvMark(setsuEv(q, k))).join('')}</small></td><td class="num pl">${run ? setsuMark(run) : ''}</td><td class="num">${st}</td></tr>`;
+    return `<tr class="${q.player ? 'me' : ''}"><td>${setsuChip(i)}</td><td class="nm">${setsuEsc(q.name)}<small> ${q.sex === 'f' ? '♀' : ''}${q.height ? q.height + 'cm ' : ''}${setsuEffWt(q)}kg${setsuBestCourse(q) ? ` 得意${setsuBestCourse(q)}c` : ''}</small></td><td${setsuIsQC() ? ' style="white-space:nowrap"' : ''}>${setsuIsQC() ? q.gpRank + '位' : setsuClsJa(q.cls)}</td><td class="num">${setsuIsQC() ? setsuRateFor(q, race) : setsuRateFor(q, race).toFixed(2)}</td><td class="num">${setsuMotorTag(q)}<small>(${q.motor.m2}%)</small> <small>${['low', 'mid', 'top'].map(k => setsuEvMark(setsuEv(q, k))).join('')}</small></td><td class="num pl">${run ? setsuMark(run) : ''}</td><td class="num">${st}</td></tr>`;
   }).join('');
-  return `<table class="race st"><thead><tr><th>枠</th><th>選手</th><th>${setsuIsQC() ? '賞金' : '級'}</th><th>得点率</th><th>モーター<small>(2連率) 出回伸</small></th><th>着</th><th>ST</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="race st"><thead><tr><th>枠</th><th>選手</th><th>${setsuIsQC() ? '賞金' : '級'}</th><th>${setsuIsQC() ? '得点' : '得点率'}</th><th>モーター<small>(2連率) 出回伸</small></th><th>着</th><th>ST</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function setsuRender() {
-  if (!setsu) return;
+  if (!setsu || setsuSkip) return;   // d551: races are being run behind the screen — drawn when they are done
   champCheck();
   const me = setsuMe(), st = setsuStandings(), myRank = st.indexOf(me) + 1;
   const d = setsu.day;
@@ -813,7 +933,7 @@ function wireSetsuBody() {
   const p = $('sProp'); if (p) p.addEventListener('change', e => { me.prop = e.target.value; setsuSave(); setsuRender(); });
   { const ps = $('sPitSkip'); if (ps) ps.addEventListener('change', () => { try { localStorage.setItem(SETSU_PITSKIP_KEY, ps.checked ? '1' : '0'); } catch (e) {} setsuPitTip(ps.checked); }); }
   const ride = $('sRide'); if (ride) ride.addEventListener('click', () => setsuRun(setsuPre, true));
-  const auto = $('sAuto'); if (auto) auto.addEventListener('click', () => { const r = setsuPre; setsuPre = null; setsuRecord(r, setsuQuick(r, true)); setsuSave(); setsuMyToast(r); setsuRender(); });
+  const auto = $('sAuto'); if (auto) auto.addEventListener('click', () => { setsuAuto(setsuPre); });
   const back = $('sBack'); if (back) back.addEventListener('click', () => { setsuPre = null; setsuRender(); });
 }
 // d433 (まえ: GPモードは節間から独立、メニューの一番上に GRAND PRIX): the same 節 machinery, its own entry and start box
@@ -829,7 +949,20 @@ function qcRankOpts(qc) {
   const at = r => `トライアル初日 ${QC.p1[0].includes(r) ? '11R' : '12R'} ${(QC.p1[0].includes(r) ? QC.p1[0] : QC.p1[1]).indexOf(r) + 1}号艇`;
   // d507 (まえ 2026-12-26): the ranking is the character select — all twelve in order, 瑞月 shown but not to be picked
   sel.innerHTML = Array.from({ length: QC.total }, (_, i) => i + 1).map(r => r === 1 ? `<option disabled>1位 ${QC.named[1].name}（選べません）</option>` : `<option value="${r}">${r}位 ${qcWho(r).name}（${at(r)}）</option>`).join('');
-  sel.value = String(QC.ranks[0]);
+  sel.value = '';
+}
+// d559 (まえ 2026-12-29 17:51「キャラを選ぶ項目を一番目立たせて。いまのままだとそのまま北条でやりそう」): the twelve as cards at the top of the box,
+// nobody chosen at first — 出場 opens once a card is pressed. The (hidden) list above stays the value the rest reads
+const QC_HELM_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 14C27 14 14 31 14 53c0 14 4 25 10 31 4 4 12 5 26 5s22-1 26-5c6-6 10-17 10-31 0-22-13-39-36-39z" fill="#8fa3ad"/><path d="M50 14C27 14 14 31 14 53c0 4 0 7 1 10 6-19 18-33 40-48-2-1-3-1-5-1z" fill="#b9c8cf"/><path d="M20 47c10-5 50-5 60 0 3 8 2 17-2 23-12 5-44 5-56 0-4-6-5-15-2-23z" fill="#14242c"/><path d="M26 50c8-3 20-4 28-4L38 70c-5 0-9-1-12-2-3-5-3-12 0-18z" fill="#2f4650"/></svg>';
+function qcPickUi(qc) {
+  const card = $('setsuNewBox').querySelector('.card'); let b = $('setsuPick'); card.classList.toggle('qcpick', qc);
+  if (!b) { if (!qc) return; b = document.createElement('div'); b.id = 'setsuPick'; $('setsuNewH').after(b);
+    b.innerHTML = `<h2 id="setsuPickH">選手を選ぶ</h2><div class="g" role="radiogroup" aria-labelledby="setsuPickH">${Array.from({ length: QC.total }, (_, i) => { const r = i + 1, c = qcWho(r), al = QC.alias[r], no = r === 1;
+      return `<button type="button" role="radio" aria-checked="false" data-r="${r}"${al ? ' class="nd"' : ''}${no ? ' disabled' : ''}><i>${c.named ? `<img src="assets/helm_${c.named}.webp" alt="" loading="lazy">` : QC_HELM_SVG}</i><small>賞金${r}位</small><b>${c.name}</b><span>${no ? `${al}<br>（選べません）` : al || c.style}</span></button>`; }).join('')}</div>`;
+    b.addEventListener('click', e => { const t = e.target.closest('button[data-r]'); if (!t || t.disabled) return; $('setsuGpRank').value = t.dataset.r; setsuSync(); $('setsuGo').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); if (typeof padNav !== 'undefined' && padNav.el === t) padMenuMark($('setsuGo')); }); }
+  b.hidden = !qc; if (!qc) return;
+  const v = $('setsuGpRank').value; b.classList.toggle('none', !v); $('setsuPickH').textContent = v ? '選手を選ぶ' : 'まず、選手を選んでください';
+  for (const t of b.querySelectorAll('button')) t.setAttribute('aria-checked', String(t.dataset.r === v));
 }
 function setsuSync() {
   if (typeof document === 'undefined' || !$('setsuGpRankL')) return;
@@ -845,12 +978,14 @@ function setsuSync() {
   const rk = qc ? +$('setsuGpRank').value : 0, nd = qc ? QC.named[rk] : null, who = qc ? qcWho(rk) : null, L = $('setsuGpRankL'), nmI = $('setsuName');
   for (const [l, off] of [[nmI.closest('label'), !!nd], [sx.parentElement, qc]]) { l.hidden = off; l.style.display = off ? 'none' : ''; }
   if (who && !nd && (!nmI.value.trim() || nmI.value === nmI.dataset.auto || nmI.dataset.auto == null)) nmI.value = nmI.dataset.auto = who.name;   // a name typed by hand stays
+  qcPickUi(qc); if (qc && !who) { const l = nmI.closest('label'); l.hidden = true; l.style.display = 'none'; }
   L.style.order = qc ? -2 : ''; L.firstChild.nodeValue = qc ? '出場する選手 ' : '賞金順位 ';
   { const u = $('setsuGpRank').nextSibling; if (u && u.nodeType === 3) { if (L.dataset.u == null) L.dataset.u = u.nodeValue; u.nodeValue = qc ? '' : L.dataset.u; } }
   let n = $('setsuAsNote'); if (!n) { n = document.createElement('small'); n.id = 'setsuAsNote'; n.style.cssText = 'display:block;color:#ffd1e6;font-size:13px;margin-top:4px'; L.appendChild(n); }
-  n.hidden = !who; n.textContent = nd ? `${nd.height}cm・${nd.weight}kg。${QC.asNamed[rk]}` : who ? `${who.height}cm。${who.style}。${who.nature}${who.me ? '。' + who.me : ''}` : '';
-  { let c = $('setsuCast'); if (!c) { c = document.createElement('div'); c.id = 'setsuCast'; $('setsuNewP').after(c); } if (qc && !c.firstChild) c.innerHTML = qcCastHtml(); c.hidden = !qc; }   // d506
-  if (qc) $('setsuGo').textContent = `${nd ? nd.name : nmI.value.trim() || who.name}で出場する`;
+  n.hidden = !who; if (qc && who) { const at = QC.p1[0].includes(rk) ? 0 : 1; n.dataset.at = `トライアル初日は ${11 + at}R ${QC.p1[at].indexOf(rk) + 1}号艇`; } n.textContent = nd ? `${QC.alias[rk] ? `「${QC.alias[rk]}」 ` : ''}${nd.height}cm・${nd.weight}kg。${QC.asNamed[rk]}` : who ? `${who.height}cm。${who.style}。${who.nature}${who.me ? '。' + who.me : ''}` : '';
+  { let c = $('setsuCast'); if (!c) { c = document.createElement('div'); c.id = 'setsuCast'; $('setsuNewP').parentElement.appendChild(c); } if (qc && !c.firstChild) c.innerHTML = qcCastHtml(); c.hidden = !qc; }   // d506
+  if (qc && who) n.textContent += `。${n.dataset.at}`;
+  $('setsuGo').disabled = qc && !who; if (qc) $('setsuGo').textContent = who ? `${nd ? nd.name : nmI.value.trim() || who.name}で出場する` : '選手を選ぶと出場できます';
 }
 // d466 (まえ 2026-12-14: グランプリ開始時に名前を入れてもらいやすく、どうしても入らなかったら YOU): for the GP the name box comes
 // first, filled in for you (the last name you raced under, else the player profile), lit up gold with a note that the name is
@@ -863,6 +998,7 @@ function setsuNameUi(gp) {
   setsuNameAsked = false;
   let last = ''; try { last = localStorage.getItem(SETSU_NAME_KEY) || ''; } catch (e) {}
   const prof = typeof players !== 'undefined' && players.cur ? players.cur : '';
+  if (setsuMode !== 'qc' && inp.dataset.auto && inp.value === inp.dataset.auto) inp.value = '';   // d559: a QG rider's name does not stay for the other modes
   if (setsuMode === 'qc') { delete inp.dataset.auto; inp.placeholder = '名前を入力'; }   // d507: the character's own name is put in by setsuSync
   else if (gp) { if (!inp.value.trim() || inp.value === 'あなた') inp.value = (last || prof).slice(0, 12); inp.placeholder = '名前を入力（空欄なら YOU）'; }
   else { inp.placeholder = ''; if (!inp.value.trim()) inp.value = last || 'あなた'; }
@@ -876,8 +1012,8 @@ function setsuStart(mode = 'setsu') {
   const sv = setsuLoad(), saved = sv && (gp ? sv.grade === mode : !['gp', 'qc'].includes(sv.grade)) && !(sv.grade === 'gps' && !venueAllowed('omura')) ? sv : null;   // d488: GPシリーズ is closed with 王村
   $('setsuResume').hidden = !saved;
   $('setsuNewH').innerHTML = qc ? '<small>期間限定</small>クイーンズグランプリ' : gp ? '<small>期間限定</small>GRAND PRIX' : '<small>節間モード</small>6日間の開催に参加';
-  $('setsuNewP').textContent = qc ? '開催3日目から。女子賞金上位12人が3日間のトライアル（3〜5日目、毎日 11R・12R の2レース、1日1走）で得点を競い、上位6人が最終日12Rの女王決定戦へ。賞金ランキング2〜12位から選手を選んで出場します。会場はなにわ競艇場のナイター。' : gp ? '賞金上位18人によるトライアル1st・2nd、そしてグランプリ優勝戦へ。賞金順位を選んで出場します（18位は宇城 速水）。シリーズ戦も同時開催。' : '前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。';
-  $('setsuGradeL').hidden = gp; setsuSync();
+  $('setsuNewP').textContent = qc ? '開催3日目から。女子賞金上位12人が3日間のトライアル（3〜5日目、毎日 11R・12R の2レース、1日1走）で得点を競い、上位6人が最終日12Rの女王決定戦へ。会場はなにわ競艇場のナイター。' : gp ? '賞金上位18人によるトライアル1st・2nd、そしてグランプリ優勝戦へ。賞金順位を選んで出場します（18位は宇城 速水）。シリーズ戦も同時開催。' : '前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。';
+  $('setsuGradeL').hidden = gp; if (qc) { qcRankOpts(true); $('setsuGpRank').value = ''; } setsuSync();
   $('setsuGo').textContent = qc ? 'クイーンズグランプリに出場する' : gp ? 'グランプリに出場する' : '新しい節を始める';
   setsuNameUi(gp); if (qc) setsuSync();
   if (saved) $('setsuResumeTxt').textContent = `続き：${saved.grade === 'qc' ? 'クイーンズグランプリ' : saved.grade === 'gp' ? 'グランプリ' : saved.grade === 'gps' ? 'GPシリーズ' : saved.grade === 'sg' ? 'SG' : '一般戦'}・${saved.racers.find(q => q.player).name}・${(saved.grade === 'qc' ? QC.dayJa : saved.grade === 'gp' ? GP.dayJa : saved.grade === 'gps' ? GP.dayJaS : SETSU.dayJa)[saved.day]}`;
@@ -904,7 +1040,8 @@ if (typeof document !== 'undefined' && document.getElementById('setsu')) {
   $('pmGP').hidden = !(typeof venueAllowed === 'function' && venueAllowed('omura'));
   $('pmGP').addEventListener('click', () => { if (fleet) quitFleet(); setsuStart('gp'); });
   if ($('pmQC')) $('pmQC').addEventListener('click', () => { if (fleet) quitFleet(); setsuStart('qc'); });   // d478 女子賞金王決定戦
-  if ($('pmChampPv')) { $('pmChampPv').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura')); $('pmChampPv').addEventListener('click', champPreview); }   // d449 開発版だけ
+  if ($('pmChampPv')) { $('pmChampPv').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura')); $('pmChampPv').addEventListener('click', () => champPreview()); }
+  if ($('pmQcPv')) { $('pmQcPv').hidden = !(typeof venueDevOn === 'function' && venueDevOn()); $('pmQcPv').addEventListener('click', () => qcEndPreview()); }   // d542 開発版だけ   // d449 開発版だけ
   if ($('pmRealGP')) { $('pmRealGP').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura')); $('pmRealGP').addEventListener('click', gpRealFinalWatch); }   // d477 開発版だけ
   { const o = $('setsuGrade').querySelector('option[value="gps"]'); if (o) o.hidden = o.disabled = !(typeof venueAllowed === 'function' && venueAllowed('omura')); }   // d442: GPシリーズ needs 大村 (like the GP button)
   $('setsuGrade').addEventListener('change', setsuSync); setsuSync();
@@ -957,7 +1094,7 @@ const GP = { trial: 18, total: 60, p1: [[8, 9, 12, 13, 16, 17], [7, 10, 11, 14, 
   // (and a little past) what the motor has in it; the papers' marks follow. 伸び is left alone
   seibi: { hayami: { feet: { low: 0.35, mid: 0.5 }, over: { low: 4, mid: 8 } } },
   skillUp: 5, named: { 18: { name: '宇城 速水', sex: 'm', named: 'hayami', height: 168, weight: 52, age: 28, branch: '福岡' } },   // d472 (まえ 2026-12-15 設定画: 28歳・福岡・普段56kg、レースは52まで落としている、身長は168くらい)
-  helmet: { hayami: 'hayami_shoki' },   // d444: hfgp3d/helmets/<ID> = replay 09_designs/helmets/<ID>
+  helmet: { hayami: 'hayami_shoki', natsu: 'natsu_seiran', mitsuki: 'mitsuki_lime', kai: 'kai_fenrir', ueda: 'ueda_crow' },   // d444: hfgp3d/helmets/<ID> = replay 09_designs/helmets/<ID>
   dayJaS: ['前検日', '初日（シリーズ予選）', '2日目（シリーズ予選）', '3日目（トライアル1st組が合流）', '4日目（シリーズ予選）', '5日目（シリーズ準優勝戦）', '最終日（シリーズ優勝戦）'],
   dayJa: ['前検日', '初日（トライアル1st）', '2日目（トライアル1st）', '3日目（トライアル2nd）', '4日目（トライアル2nd）', '5日目（トライアル2nd・シリーズ準優）', '最終日（グランプリ優勝戦）'] };
 const setsuIsGP = () => !!setsu && ['gp', 'gps', 'qc', 'qcs'].includes(setsu.grade);   // the GP program (GPモード and the 節間 GPシリーズ)
@@ -997,14 +1134,20 @@ const QC_KAI = { grip: 1.085, line: 14.6, turnThr: 1.04, lean: 1.06, hazMul: 1.0
 const QC_UEDA = { react: 12.5, look0: 23, lookK: 1.05, wobble: 0.004, up: 1.06, lean: 1.05, stCls: { shift: -0.015, sd: 0.008, dent: 0.004 }, stFlat: true, prop: { low: 6, mid: 5, top: 2 } };
 // d493 (まえ 2026-12-26): 引き波耐性の選手値。ボート・ペラ・チルト・体重の分は race.js wakeResParts が足し引きする（羽美の 40 は data.js NAMED、ほかの選手は 25）
 const QC_WAKE = { mitsuki: 60, kai: 75, ueda: 40, natsu: 30 };
-const qcProf = q => { const p = qcProfOf(q); p.holdV = true; if (QC_WAKE[q.named] != null) p.wakeRes = QC_WAKE[q.named]; return p; };
+// d509 (まえ 2026-12-27): ぶつかり耐性の選手値（race.js HIT_RES、ほかの選手は 25）。上田＝甲斐の壁になる人、瑞月＝ぶつけに行く側、羽美＝小柄（これまでの当たり負けと同じ大きさ）
+const QC_HIT = { ueda: 60, mitsuki: 45, kai: 40, natsu: 25, umi: 10 };
+// d511 (まえ 2026-12-27): 上田は 173cm・52kg（表示・見た目・ログ）。「男子と同じはいいが不利になる気はない」→ 走りの計算は、力関係を決めた時の 168cm・50kg のまま
+// d521 (まえ 2026-12-28): 甲斐 165→158cm, 夏水 158→157cm — shown / 3D / log only; the race keeps the old heights (rideBody in qcProfOf), like 上田
+const QC_UEDA_BODY = { height: 168, weight: 50 };
+const QC_KAI_BODY = { height: 165, weight: 48 };   // d522 (まえ 2026-12-28): 甲斐 is shown at 158cm / 47kg (race-day weight); the race keeps 165 / 48
+const qcProf = q => { const p = qcProfOf(q); p.holdV = true; if (QC_WAKE[q.named] != null) p.wakeRes = QC_WAKE[q.named]; if (QC_HIT[q.named] != null) p.hitRes = QC_HIT[q.named]; return p; };
 const qcCast = q => q ? QC.cast.find(c => q.castId ? c.id === q.castId : !q.player && c.name === q.name) || null : null;   // d506: one of the seven, by name (a 節 begun before d506 knows them too)
-const qcProfOf = q => q.named === 'ueda' ? (({ prop, ...p }) => ({ ...DRIVERS.find(d => d.kinen), ...p, ueda: true }))(QC_UEDA) : q.named === 'kai' ? { ...DRIVERS.find(d => d.kinen), ...QC_KAI, kai: true } : q.named === 'mitsuki' ? { ...gpProf(), mitsuki: true } : q.named === 'natsu' ? { ...profFor('TOP', q.skill), natsu: true } : qcCast(q) ? { ...(qcCast(q).rank <= 6 ? DRIVERS.find(d => d.kinen) : profFor('TOP', q.skill)), ...qcCast(q).prof } : q.gpRank <= 6 || q.qcNamed ? { ...DRIVERS.find(d => d.kinen) } : profFor('TOP', q.skill);
+const qcProfOf = q => q.named === 'ueda' ? (({ prop, ...p }) => ({ ...DRIVERS.find(d => d.kinen), ...p, ueda: true, rideBody: QC_UEDA_BODY }))(QC_UEDA) : q.named === 'kai' ? { ...DRIVERS.find(d => d.kinen), ...QC_KAI, kai: true, rideBody: QC_KAI_BODY } : q.named === 'mitsuki' ? { ...gpProf(), mitsuki: true } : q.named === 'natsu' ? { ...profFor('TOP', q.skill), natsu: true, rideBody: { height: 158 } } : qcCast(q) ? { ...(qcCast(q).rank <= 6 ? DRIVERS.find(d => d.kinen) : profFor('TOP', q.skill)), ...qcCast(q).prof } : q.gpRank <= 6 || q.qcNamed ? { ...DRIVERS.find(d => d.kinen) } : profFor('TOP', q.skill);
 // d495/d496 羽美 (まえ 2026-12-26 羽美の強化): 女王決定戦だけ、1マークまでに内の艇をもっと強く叩きに行き、荒れた水面でも転びにくい。lowK: モーターの弱い所を2倍にしない（失速から滑走に戻るのに平均22秒かかっていた）。ほかのレースの羽美はそのまま
 const QC_UMI = { on: true, tataki: { clear: 0, sMax: 0.2, ks: 0.12 }, hazMul: 0.1, lowK: 1, tiltLow: 0.5, mak1M: 11,
   early: { from: 50, gap: 4, mkK: 0.2, slack: 1.5, wake: 0.03, ahead: 25, not1M: false } };   // d499 離れた所から回り始めてマークの横を抜ける (m before the mark it may start; m off the buoy; more per m the boats inside sit out; wake = the most of others' wake it will cross that way)
-const qcUmiProf = () => { const p = NAMED_BY('umi').prof; return QC_UMI.on ? { ...p, holdV: true, hazMul: QC_UMI.hazMul, mak1M: QC_UMI.mak1M, sweep: { ...p.sweep, early: QC_UMI.early && { ...p.sweep, ...QC_UMI.early } }, tataki: { ...p.tataki, ...QC_UMI.tataki } } : p; };
-const setsuProf = q => q.named === 'umi' && NAMED_BY('umi') ? (setsuIsQC() && !q.player ? qcUmiProf() : NAMED_BY('umi').prof) : q.gp && (!q.player || q.named || q.castId) && setsuIsQC() ? qcProf(q) : q.gp && !q.player ? (q.named === 'hayami' ? { ...gpProf(), hayami: true } : q.real ? gpRealProf(q) : gpProf()) : profFor(q.cls, q.player ? null : q.skill);
+const qcUmiProf = () => { const p = NAMED_BY('umi').prof; return QC_UMI.on ? { ...p, hitRes: QC_HIT.umi, holdV: true, hazMul: QC_UMI.hazMul, mak1M: QC_UMI.mak1M, sweep: { ...p.sweep, early: QC_UMI.early && { ...p.sweep, ...QC_UMI.early } }, tataki: { ...p.tataki, ...QC_UMI.tataki } } : p; };
+const setsuProf = q => q.named === 'umi' && NAMED_BY('umi') ? (setsuIsQC() ? (q.player ? { ...NAMED_BY('umi').prof, hitRes: QC_HIT.umi } : qcUmiProf()) : NAMED_BY('umi').prof) : q.gp && (!q.player || q.named || q.castId) && setsuIsQC() ? qcProf(q) : q.gp && !q.player ? (q.named === 'hayami' ? { ...gpProf(), hayami: true } : q.real ? gpRealProf(q) : gpProf()) : profFor(q.cls, q.player ? null : q.skill);
 // d477: a real rider of the GP final — the GPクラス with his own start (his average ST against the GP's ~.12)
 function gpRealProf(q) { const p = gpProf(); return { ...p, stCls: { ...p.stCls, shift: p.stCls.shift + (q.real.st - 0.12) } }; }
 // d435 (まえ: シリーズ行きの得点計算): the six who go out in トライアル1st take their 1st points into the シリーズ予選 (as the real
@@ -1157,7 +1300,7 @@ function gpGaraHtml() {
     <circle r="6" fill="#ffd34d"/><line x1="0" y1="0" x2="0" y2="-50" stroke="#ffd34d" stroke-width="2"/></svg>`;
   if (!me.gara) return `<p class="setsu-h">前検日：モーター抽選</p><p>${setsuIsQC() ? '' : `賞金${me.gpRank}位の`}あなたは<b>${from}</b>から引きます。ガラガラを回してください。</p>${drum}
     <div id="garaBall" style="text-align:center;min-height:40px;font-size:22px;font-weight:700"></div><div class="row" style="justify-content:center"><button class="btn" id="sGara">ガラガラを回す</button></div>`;
-  return `<p class="setsu-h">前検日：モーター・ボートの抽選</p><p>あなたは <b>${me.motorNo}号機</b>（2連率 ${me.motor.real ? me.motor.m2x.toFixed(me.motor.gpRk ? 2 : 1) : me.motor.m2}%・${me.motor.qc ? `12機中${me.motor.rank}位` : me.motor.real && me.motor.gpRk ? `${me.motor.rank <= 18 ? 'GP' : 'シリーズ'}使用モーター${me.motor.rank}位・ランク${me.motor.gpRk}` : `場内${me.motor.rank}位`}）、<b>${me.boatNo}号艇</b>を引きました。「整備」でチルトとペラを決めて、初日へ進みます。</p>` + setsuMotorLine(me)
+  return `<p class="setsu-h">前検日：モーター・ボートの抽選</p><p>あなたは <b>${me.motorNo}号機</b>（2連率 ${me.motor.real ? me.motor.m2x.toFixed(me.motor.gpRk ? 2 : 1) : me.motor.m2}%・${me.motor.qc ? `12機中${me.motor.rank}位` : me.motor.real && me.motor.gpRk ? `${me.motor.rank <= 18 ? 'GP' : 'シリーズ'}使用モーター${me.motor.rank}位・ランク${me.motor.gpRk}` : `場内${me.motor.rank}位`}）、<b>${me.boatNo}号艇</b>を引きました。「整備」でチルトとペラを決めて、${setsuIsQC() ? '3日目' : '初日'}へ進みます。</p>` + setsuMotorLine(me)
     + (setsuIsQC() ? `<p>2連率上位の12機だけを、12人で抽選します（賞金順位による差はありません）。</p>` : `<p>グランプリの18人は2連率上位の18機（GP使用モーター）だけを使います（賞金1〜6位は上位6機から、7〜18位は残りの12機から抽選）。シリーズ戦はシリーズ使用モーター42機から抽選。</p>`);
 }
 function gpGaraSpin() {
@@ -1187,7 +1330,7 @@ function gpLot(r) {
 }
 const gpLotNext = lot => lot.order.find(id => !(id in lot.pick));   // undefined when all have one — an id can be 0 (the player): test with == null, never !next
 const gpLotTaken = (lot, s) => Object.keys(lot.pick).find(id => lot.pick[id] === s);
-let gpLotTimer = 0, gpLot3d = false;
+let gpLotTimer = 0, gpLot3d = false, gpLotWait = 0;
 function gpDrawHtml() { return `<div id="gpDrawBox">${gpDrawInner()}</div>`; }
 // a rider: before the opening, the envelope held at the chest; after, the 枠番 card held up over the head
 function gpFigure(q, lane, up) {
@@ -1214,7 +1357,7 @@ function gpDrawInner() {
     // everyone has one: the six stand in a row (in the order they drew) and open together
     h += `<div style="display:flex;justify-content:center;flex-wrap:wrap">${lot.order.map(id => `<div style="text-align:center;width:70px"><div style="height:110px">${gpFigure(Q(id), lot.env[lot.pick[id]], lot.open)}</div><div style="font-size:11px;${Q(id).player ? 'color:#ffd34d;font-weight:700' : ''}">${setsuEsc(Q(id).name)}</div></div>`).join('')}</div>`;
     h += lot.open ? `<p style="text-align:center;font-size:18px">あなたは <b>${lot.env[lot.pick[me.id]] + 1}号艇</b> です</p><div class="row" style="justify-content:center"><button class="btn" id="gpLotDone">番組を見る</button></div>`
-      : `<div class="row" style="justify-content:center"><button class="btn" id="gpLotOpen">一斉に開封</button></div>`;
+      : `<div class="row" style="justify-content:center"><button class="btn" id="gpLotOpen" ${gpLot3d && performance.now() < gpLotWait ? 'disabled' : ''}>${gpLot3d && performance.now() < gpLotWait ? '準備しています…' : '一斉に開封'}</button></div>`;
   }
   return h;
 }
@@ -1231,14 +1374,17 @@ function gpDrawWire() {
     lot.open = true; const ent = []; for (const id of lot.order) ent[lot.env[lot.pick[id]]] = id; ent.push(...(lot.out || [])); r.entries = ent; setsuSave();
     gpDrawPaint(); requestAnimationFrame(() => requestAnimationFrame(() => { for (const s of document.querySelectorAll('#gpDrawBox svg.gp-up')) s.style.transform = 'translateY(0)'; }));
   };
+  const kind = id => { const q = setsu.racers[id]; return { model: q.named || null, f: q.sex === 'f' }; };
+  if (!lot.open && !lot.pre) { Object.defineProperty(lot, 'pre', { value: 1 }); import('./gpdraw3d.js').then(() => window.GPDraw3D.prepare(lot.order.map(kind))).catch(() => {}); }   // d539: fetch the figures while the envelopes are drawn (not saved with the 節)
+  const start3d = next == null && !lot.open && !gpLot3d;
+  if (start3d) { gpLot3d = true; gpLotWait = performance.now() + 8000; $('gpDrawBox').innerHTML = gpDrawInner(); setTimeout(() => { if (gpLot3d && gpDrawRace() === r && !lot.open) gpDrawPaint(); }, 8100); }   // the button waits for the stage; a slow line gets the flat one after 8 s
   const op = $('gpLotOpen'); if (op) op.addEventListener('click', open2d);
   // d429 (まえ: 選んだらこの画面に): once all six hold one, the 3D stage — they line up, the call, open together, hold up the 枠番
-  if (next == null && !lot.open && !gpLot3d) {
-    gpLot3d = true;
+  if (start3d) {
     const ent = []; for (const id of lot.order) ent[lot.env[lot.pick[id]]] = id; ent.push(...(lot.out || []));
     const hash = t => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-    const list = lot.order.map(id => { const q = setsu.racers[id]; return { name: q.name, lane: lot.env[lot.pick[id]], height: q.height, hair: q.hair != null ? q.hair : hash(q.regNo || q.name), me: !!q.player }; });
-    import('./gpdraw3d.js').then(() => window.GPDraw3D.play({ racers: list, onDone: () => { gpLot3d = false; r.entries = ent; r.drawn = true; delete r.lot; setsuSave(); setsuRender(); } }))
+    const list = lot.order.map(id => { const q = setsu.racers[id]; return { name: q.name, lane: lot.env[lot.pick[id]], height: q.height, hair: q.hair != null ? q.hair : hash(q.regNo || q.name), me: !!q.player, ...kind(id) }; });
+    import('./gpdraw3d.js').then(() => window.GPDraw3D.prepare(list)).then(() => gpDrawRace() !== r || lot.open ? void (gpLot3d = false) : window.GPDraw3D.play({ racers: list, onDone: () => { gpLot3d = false; r.entries = ent; r.drawn = true; delete r.lot; setsuSave(); setsuRender(); } }))
       .catch(e => { console.warn('gpdraw3d', e); gpLot3d = false; open2d(); });
   }
   const dn = $('gpLotDone'); if (dn) dn.addEventListener('click', () => { r.drawn = true; delete r.lot; setsuSave(); setsuRender(); });
@@ -1358,9 +1504,9 @@ async function gpRealFinalShow(cv) {
 const QC = { trial: 12, total: 12, final: '女王決定戦', trialKind: 'トライアル',
   p1: [[2, 3, 6, 7, 10, 11], [1, 4, 5, 8, 9, 12]],   // 11R / 12R, 枠 = 賞金順
   // まえ 2026-12-25: 1・6・7・9・12位は固定のネームド、他は個性なしの架空（プレイヤーはこの7人の枠から選んで代わりに出る）
-  named: { 1: { name: '湖上 瑞月', named: 'mitsuki', height: 165, weight: 47, branch: '群馬' }, 6: { name: '甲斐 クリス', named: 'kai', height: 165, weight: 48 },
-           7: { name: '上田 勝子', named: 'ueda', height: 168, weight: 50 }, 9: { name: '瀬戸内 羽美', named: 'umi', height: 145, weight: 41, branch: '岡山' },
-           12: { name: '宇城 夏水', named: 'natsu', height: 158, weight: 46, branch: '福岡' } },
+  named: { 1: { name: '湖上 瑞月', named: 'mitsuki', height: 165, weight: 47, branch: '群馬' }, 6: { name: '甲斐 クリス', named: 'kai', height: 158, weight: 47 },
+           7: { name: '上田 勝子', named: 'ueda', height: 173, weight: 52 }, 9: { name: '瀬戸内 羽美', named: 'umi', height: 145, weight: 41, branch: '岡山' },
+           12: { name: '宇城 夏水', named: 'natsu', height: 157, weight: 46, branch: '福岡' } },
   // d506 (まえ 2026-12-26: 12位までの女性に名前と、適当に能力と性格を): rank = 賞金順位, skill = 0–100（A1★トップの基準が82）,
   // prof = その人だけの走り（2〜5位は記念クラス、8・10・11位は A1★トップが土台。画面にクラスは出さない）
   cast: [
@@ -1379,7 +1525,8 @@ const QC = { trial: 12, total: 12, final: '女王決定戦', trialKind: 'トラ�
     { id: 'aoi', rank: 11, name: '藤堂 葵', branch: '岡山', age: 30, height: 158, temper: 'normal', skill: { start: 92, turn: 82, judge: 79, course: [55, 50, 62, 66, 52, 48] }, prof: { stCls: { shift: -0.028, sd: 0.034, dent: 0.05 } },
       style: '当たれば速いスタート一撃', nature: '気分屋。乗っている日は手がつけられない' }],
   // 5人の紹介（出場選手の一覧に出す）
-  about: { 1: ['圧倒的な整備力。割って入る攻めの走り', '現・最強クイーン。最終日に仕上げてくる'], 6: ['前付けから、鋭角ターンを全速に近い速さで', '身体能力は随一。そのぶん転覆も多い'],
+  alias: { 1: '絶対女王', 6: '白銀の獣', 7: '漆黒の鴉', 9: '最速中学生', 12: '今日も元気です' },   // d513 異名（まえ 2026-12-27）
+  about: { 1: ['現・最強クイーン', '詳しいことは、誰も知らない'], 6: ['前付けから、鋭角ターンを全速に近い速さで', '身体能力は随一。そのぶん転覆も多い'],
            7: ['全艇の動きを読み切る。ペラ調整も得意', '理論派。甲斐のためなら壁になる'], 9: ['チルト3.0で大外から全速まくり', '小柄なダッシュ屋。整備は苦手'], 12: ['クセのない正攻法。差しが得意', '可もなく不可もなく、が持ち味'] },
   dayJa: ['前検日', '3日目（トライアル第1戦）', '4日目（トライアル第2戦）', '5日目（トライアル第3戦）', '最終日（女王決定戦）'],
   dayJaS: ['前検日', '3日目（トライアル第1戦）', '4日目（トライアル第2戦）', '5日目（トライアル第3戦）', '最終日（女王決定戦）'],
@@ -1425,7 +1572,7 @@ function setsuBuildDayQC(d) {
   if (d === 4) {
     const t = gpRank(setsu.racers.filter(q => q.gp), T);
     t.forEach((q, i) => { q.t2Rank = i + 1; if (i >= 6) q.gpOut = 'trial'; });
-    R.push(setsuRace(4, 11, '順位決定戦', t.slice(6, 12).filter(q => !q.excl && !q.kikyo).map(q => q.id), false));
+    R.push(setsuRace(4, 10, '順位決定戦', t.slice(6, 12).filter(q => !q.excl && !q.kikyo).map(q => q.id), false));
     R.push(setsuRace(4, 12, QC.final, t.slice(0, 6).map(q => q.id), false));
   }
   R.sort((a, b) => a.day - b.day || a.R - b.R);
@@ -1433,13 +1580,13 @@ function setsuBuildDayQC(d) {
 // d506: 出場選手の一覧（賞金順位・名前・走り・人柄）。racers = the 節's own twelve, or none before it starts
 function qcCastHtml(racers) {
   const row = rk => { const q = racers && racers.find(x => x.gpRank === rk), nd = QC.named[rk], c = nd || QC.cast.find(x => x.rank === rk), own = q && q.player && !nd, t = nd ? QC.about[rk] : [c.style, c.nature];   // own: riding as one of the seven, under a name of her own
-    return `<tr class="${q && q.player ? 'me' : ''}"><td class="num" style="white-space:nowrap">${rk}位</td><td class="nm">${setsuEsc(own ? q.name : c.name)}<br><small>${(own ? 'あなた・' : '') + ([c.branch, c.age && c.age + '歳', c.height + 'cm'].filter(Boolean).join('・'))}</small></td><td style="white-space:normal;text-align:left">${t[0]}<br><small>${t[1]}</small></td></tr>`; };
+    return `<tr class="${q && q.player ? 'me' : ''}"><td class="num" style="white-space:nowrap">${rk}位</td><td class="nm">${setsuEsc(own ? q.name : c.name)}<br><small>${(own ? 'あなた・' : '') + ([c.branch, c.age && c.age + '歳', c.height + 'cm'].filter(Boolean).join('・'))}</small></td><td style="white-space:normal;text-align:left">${nd && QC.alias[rk] ? `<b style="color:#ffd34d">${QC.alias[rk]}</b><br>` : ''}${t[0]}<br><small>${t[1]}</small></td></tr>`; };
   return `<details class="qc-cast" style="margin:8px 0;text-align:left"><summary style="cursor:pointer;font-weight:700">出場選手12人（賞金ランキング順）</summary><div class="tablewrap"><table class="race st"><thead><tr><th>賞金</th><th>選手</th><th>走りと人柄</th></tr></thead><tbody>${Array.from({ length: QC.total }, (_, i) => row(i + 1)).join('')}</tbody></table></div></details>`;
 }
 function qcStandHtml() {
   const tbl = (title, qs, kind, note) => `<p class="setsu-h">${title}</p><table class="race st"><thead><tr><th>順</th><th>選手</th><th>賞金</th><th>${GP.pts[kind] ? '得点' : '得点率'}</th><th>成績</th></tr></thead><tbody>` +
-    qs.map((q, i) => `<tr class="${q.player ? 'me' : ''}"><td class="num">${q.excl ? '除' : i + 1}</td><td class="nm">${setsuEsc(q.name)}</td><td class="num">${q.gpRank}位</td><td class="num">${gpRunsOf(q, kind).length ? (GP.pts[kind] ? gpRate(q, kind) + '点' : gpRate(q, kind).toFixed(2)) : '—'}</td><td class="num runs">${gpRunsOf(q, kind).map(setsuMark).join(' ')}</td></tr>`).join('') + `</tbody></table><p class="note">${note}</p>`;
-  return tbl('トライアル', gpRank(setsu.racers.filter(q => q.gp), QC.trialKind), QC.trialKind, '3走の合計点の上位6人が最終日12Rの女王決定戦（枠は得点順）、7〜12位は11Rの順位決定戦。配点 1着10・2着9・3着7・4着6・5着5・6着4。減点：待機行動違反 −3、転覆・落水など選手責任の失格・欠場 −2（責任外は＋3）、不良航法 −7、妨害失格・F・L −10。')
+    qs.map((q, i) => `<tr class="${q.player ? 'me' : ''}"><td class="num">${q.excl ? '除' : i + 1}</td><td class="nm">${setsuEsc(q.name)}</td><td class="num">${q.gpRank}位</td><td class="num">${gpRunsOf(q, kind).length ? (GP.pts[kind] ? gpRate(q, kind) + '点' : gpRate(q, kind).toFixed(2)) : '—'}</td><td class="num runs">${gpRunsOf(q, kind).map(setsuMark).join(' ')}</td></tr>`).join('') + `</tbody></table><p style="font-size:12px;opacity:.8;line-height:1.6;margin:8px 0 0">${note}</p>`;
+  return tbl('トライアル', gpRank(setsu.racers.filter(q => q.gp), QC.trialKind), QC.trialKind, '3走の合計点の上位6人が最終日12Rの女王決定戦（枠は得点順）、7〜12位は10Rの順位決定戦。配点 1着10・2着9・3着7・4着6・5着5・6着4。減点：待機行動違反 −3、転覆・落水など選手責任の失格・欠場 −2（責任外は＋3）、不良航法 −7、妨害失格・F・L −10。')
 ;
 }
 function qcSummary() {
