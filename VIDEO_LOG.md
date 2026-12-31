@@ -53,6 +53,8 @@ d164 で実装、d171 で見どころ（`formatFeatures: ["highlights-v1"]`）�
   - `waterType`：`salt`（練習コース）／`fresh`（なにわ）。`scenery`：`suburban`（練習コース）／`urban`（なにわ）。
   - `distMarks`：水面の距離標識 `[[スタートラインまでの m, 色], …]`（200・150・100・45・40・30・5）。
   - `jikkyoStyle`：そのレースの実況の設定（`std` 標準 / `hot` 熱血 / `off` なし）。場ではなくプレイヤーの設定です。
+  - d402〜: `conditions.tideFlowVec {cx, cy}`（潮の流れ m/s、+x ＝ 1M 向き、+y ＝ スタンド向き。`tideFlow` は従来どおり x 成分）。艇が実際に受ける流れは岸寄りほど弱い（フレームの位置に既に含まれる）。
+  - d400〜: `conditions.waterTemp`（水温 ℃、無ければ null）。`conditions.temp` は気温。
   - 風と潮の向き（前からの項目）：`conditions.windVec {wx, wy}` は**風が吹いていく向き**（+x ＝ 1M へ向かう ＝ 追い風、+y ＝ スタンド側へ）。`conditions.tideFlow` は流れの向きで +x が正（1M へ流れる）。なにわは淡水で潮が無いので `tideFlow` 0、`tideLv` null。
 - `effectSeed` は raceId から作ったハッシュです。しぶきなどの演出の乱数に使ってください（ゲームの乱数は進めていません）。
 - `terminalSnapshot` は最後の時刻（決着の5秒後）の全艇の状態です。

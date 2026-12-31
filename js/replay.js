@@ -26,7 +26,7 @@ async function rpvParse(blob) {
 }
 function rpvPrep(d) {
   const F = d.fields, I = {};
-  for (const n of ['x', 'y', 'heading', 'v', 'bank', 'slip', 'hop', 'wil', 'porp', 'roll', 'pitch', 'steer', 'thr', 'splashK', 'vl', 'yaw', 'wakeBump', 'flags', 'lap', 'rank', 'fx', 'fy', 'hv', 'landV', 'progress']) I[n] = F.indexOf(n);
+  for (const n of ['x', 'y', 'heading', 'v', 'bank', 'slip', 'hop', 'wil', 'porp', 'roll', 'pitch', 'steer', 'thr', 'splashK', 'vl', 'yaw', 'wakeBump', 'flags', 'lap', 'rank', 'fx', 'fy', 'hv', 'landV', 'progress', 'drawYaw']) I[n] = F.indexOf(n);
   const H = d.header || {}, ents = H.entries || [], order = d.boatOrder || ents.map(e => e.no);
   const fl = Object.assign({ capHull: 1, fallen: 2, retired: 4, dq: 8, flying: 16, finished: 32, relegated: 64, player: 128, jump: 256, gone: 512 }, H.flags || {});
   const land = new Map();
@@ -44,7 +44,7 @@ function rpvPrep(d) {
     stabilizer: !!c.stabilizer, temp: c.temp, tideLv: c.tideLv };
   const solo = H.mode === 'ta';
   const pit = !solo && fr.length && fr[0].slice(1).some(v => v && v[I.x] < -230);
-  return { d, I, fl, rows, hz, fr, n: fr.length, t0: fr[0][0], t1: fr[fr.length - 1][0], env, night: c.timeOfDay === 'night' || (!c.timeOfDay && c.lighting === 'floodlights'), evening: ['evening', 'dusk', 'sunset', 'twilight'].includes(c.timeOfDay), solo, pit, trim: H.view && H.view.trim, playerNo: H.playerNo || null,
+  return { d, I, fl, rows, hz, fr, n: fr.length, t0: fr[0][0], t1: fr[fr.length - 1][0], env, night: c.timeOfDay === 'night' || (!c.timeOfDay && c.lighting === 'floodlights'), evening: ['evening', 'dusk', 'sunset', 'twilight'].includes(c.timeOfDay), solo, pit, trim: H.view && H.view.trim, no3d: !!(H.view && H.view.driftView && H.view.driftView.no3d), playerNo: H.playerNo || null,
     decided: d.timing && d.timing.decidedSec };
 }
 // one boat at race time T, blended between the two recorded frames around it
@@ -56,6 +56,7 @@ function rpvSample(P, r, T) {
   const st = n => { const j = I[n]; return j < 0 ? 0 : (f < 0.5 ? A : C)[j]; };
   const b = r.b, flags = st('flags') | 0, FL = P.fl;
   b.x = g('x'); b.y = g('y'); b.a = ga('heading'); b.v = g('v'); b.bank = g('bank'); b.slip = ga('slip'); b.hop = g('hop'); b.wil = g('wil'); b.porp = g('porp');
+  if (I.drawYaw >= 0) { b.viewYaw = g('drawYaw'); b.viewNo3d = P.no3d; }   // d574: the hull's drawn angle as it was; older logs get it worked out again (view.js)
   b.splashK = g('splashK'); b.vl = g('vl'); b.yaw = g('yaw'); b.wakeBump = g('wakeBump'); b.hv = g('hv'); b.landV = g('landV');
   b.cap = flags & FL.capHull ? 1 : 0; b.fallen = !!(flags & FL.fallen); b.fx = st('fx'); b.fy = st('fy'); b.shoveT = 0; b.trimPop = 0;
   r.inp.roll = g('roll'); r.inp.pitch = g('pitch'); r.inp.steer = g('steer'); r.inp.thr = g('thr');

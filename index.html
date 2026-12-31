@@ -180,6 +180,7 @@ table.race.st tr.me td{background:rgba(255,180,46,.14)}
 .calbox .calx,.calbox .caly{position:absolute;background:rgba(233,245,242,.25)}
 .calbox .calx{left:8px;right:8px;top:50%;height:1px}.calbox .caly{top:8px;bottom:8px;left:50%;width:1px}
 #calDot{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#ffb42e;box-shadow:0 0 8px rgba(255,180,46,.7)}
+@media (max-height:430px){.calbox{transform:scale(.6);margin:-26px auto -28px}#calib .card{padding:12px 22px}#calib p{margin:4px 0}}
 .rpChip{position:fixed;z-index:7;left:50%;bottom:calc(10px + var(--sb));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-radius:14px;background:rgba(5,24,31,.88);border:1px solid var(--hud-line);color:var(--fg);font-size:13px;font-weight:700}
 .rpChip .btn{padding:8px 14px;font-size:13px}
 .overlay{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:calc(12px + var(--st)) calc(16px + var(--sr)) calc(12px + var(--sb)) calc(16px + var(--sl));background:rgba(4,20,26,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
@@ -685,6 +686,7 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
       <label id="screenModeRow">画面（PC） <select id="screenMode"><option value="full">全画面</option><option value="window">ウィンドウ</option></select></label>
       <label>表示 <select id="dispMode"><option value="2d">2D</option><option value="3d">3D</option></select></label>
       <label id="liveryRow">ボートの塗装（3D） <select id="liverySel"><option value="">会場の標準</option><option value="naniwa">なにわカラー</option><option value="naniwa_cat">なにわカラー（キャラ模様）</option><option value="practice">練習場カラー</option></select></label>
+      <label id="slideRow">横滑りの見た目 <select id="slideSel"><option value="">標準（入る速さで変わる）</option><option value="light">ひかえめ</option><option value="big">大きめ</option><option value="first">以前の見た目</option></select></label>
       <label>カメラ <select id="camMode"><option value="follow">追いかけ</option><option value="close">拡大追尾（艇を大きく見る）</option><option value="auto">自動ズーム（PC向け・全艇が入るまで引く）</option></select></label>
       <label>時間帯 <select id="todMode"><option value="auto">自動（節間はレースの時刻で）</option><option value="day">昼</option><option value="evening">夕方</option><option value="night">ナイター</option></select></label>
       <label>2D解像度 <select id="dpr2d"><option value="2">標準（×2まで）</option><option value="1.5">×1.5まで</option><option value="1">×1（軽い）</option></select></label>
@@ -694,6 +696,7 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
       <label>3D波（うねり） <select id="swell3d"><option value="off">なし</option><option value="on">あり（やや重い）</option></select></label>
       <label>3D飛沫 <select id="spray3d"><option value="std">標準</option><option value="big">派手</option></select></label>
       <label>ターンマークの光の柱 <select id="markPillar"><option value="on">あり</option><option value="off">なし</option></select></label>
+      <label>スタートラインの光 <select id="startLight"><option value="on">あり</option><option value="off">なし</option></select></label>
       <label>3D航跡 <select id="wake3d"><option value="std">標準</option><option value="real">リアル</option></select></label>
       <label>天候 <select id="wxMode"><option value="auto">いつも通り</option><option value="storm">荒天にする（安定板・2周戦）</option></select></label>
       <label><input type="checkbox" id="vlogOn" checked> 動画用ログを記録する</label>
@@ -735,31 +738,31 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
  <p class="lab-note">保存したJSONをAIへ添付してください。条件・段階・判断・操作・運動データと分析依頼文を含みます。途中でも保存できます。再実行すると今回の記録は置き換わります。</p>
 </aside>
 
-<script src="js/core.js?v=d564"></script>
-<script src="js/data.js?v=d564"></script>
-<script src="js/input.js?v=d564"></script>
-<script src="js/physics.js?v=d564"></script>
-<script src="js/race.js?v=d564"></script>
-<script src="js/boat-model-data.js?v=d564"></script>
-<script src="js/boat3d.js?v=d564"></script>
-<script src="js/view.js?v=d564"></script>
-<script src="js/lab.js?v=d564"></script>
-<script src="js/setsu.js?v=d564"></script>
-<script src="js/oni.js?v=d564"></script>
-<script src="js/ending.js?v=d564"></script>
-<script src="js/player.js?v=d564"></script>
-<script src="js/ta.js?v=d564"></script>
-<script src="js/net.js?v=d564"></script>
-<script src="js/tutorial.js?v=d564"></script>
-<script src="js/ashi.js?v=d564"></script>
-<script src="js/vlog.js?v=d564"></script>
-<script src="js/menu.js?v=d564"></script>
-<script src="js/replay.js?v=d564"></script>
-<script src="js/rec.js?v=d564"></script>
-<script src="js/perflog.js?v=d564"></script>
-<script src="js/testmode.js?v=d564"></script>
-<script src="js/devlog.js?v=d564"></script>
-<script src="js/main.js?v=d564"></script>
+<script src="js/core.js?v=d574"></script>
+<script src="js/data.js?v=d574"></script>
+<script src="js/input.js?v=d574"></script>
+<script src="js/physics.js?v=d574"></script>
+<script src="js/race.js?v=d574"></script>
+<script src="js/boat-model-data.js?v=d574"></script>
+<script src="js/boat3d.js?v=d574"></script>
+<script src="js/view.js?v=d574"></script>
+<script src="js/lab.js?v=d574"></script>
+<script src="js/setsu.js?v=d574"></script>
+<script src="js/oni.js?v=d574"></script>
+<script src="js/ending.js?v=d574"></script>
+<script src="js/player.js?v=d574"></script>
+<script src="js/ta.js?v=d574"></script>
+<script src="js/net.js?v=d574"></script>
+<script src="js/tutorial.js?v=d574"></script>
+<script src="js/ashi.js?v=d574"></script>
+<script src="js/vlog.js?v=d574"></script>
+<script src="js/menu.js?v=d574"></script>
+<script src="js/replay.js?v=d574"></script>
+<script src="js/rec.js?v=d574"></script>
+<script src="js/perflog.js?v=d574"></script>
+<script src="js/testmode.js?v=d574"></script>
+<script src="js/devlog.js?v=d574"></script>
+<script src="js/main.js?v=d574"></script>
 <script type="importmap">{"imports":{"three":"./hfgp3d/viewer/vendor/three.module.js"}}</script>
 <script type="module" src="js/boat3dx.js"></script>
 <script type="module" src="js/play3d.js"></script>

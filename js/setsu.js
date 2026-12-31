@@ -560,11 +560,11 @@ CHAMP_SCREEN.show = (ctx, done) => {
       <div style="font-size:1.5em;letter-spacing:.3em;margin-bottom:.8em">${esc(ctx.champ.name)}　栄光への道</div>
       <div style="font-size:.8em;opacity:.8;margin-bottom:.8em">${setsu && setsu.realFinal ? "第41回グランプリ優勝戦（実際の出走メンバーで再現）" : `賞金${ctx.champ.gpRank || "—"}位から出場`}</div>
       <table><thead><tr><th></th><th>レース</th><th>枠</th><th>ST</th><th>着</th></tr></thead><tbody>${(ctx.runs || []).map(x => `<tr><td>${esc(x.day)}</td><td>${esc(x.kind)}</td><td>${x.waku}</td><td>${x.st == null ? '' : x.st < 0 ? 'F' : x.st.toFixed(2).replace(/^0/, '')}</td><td style="font-weight:700;${x.place === 1 ? 'color:#ffd34d' : ''}">${x.mark || x.place || ''}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="st" id="cs3" style="perspective:min(90vh,800px)">
+    <div class="st" id="cs3" style="perspective:90vh">
       <div style="position:absolute;top:6%;left:0;right:0;text-align:center;${gold};font-size:min(2.6vw,4.4vh);letter-spacing:${EV.rollT.length > 16 ? '.18em' : '.4em'};z-index:2">${EV.rollT}</div>
-      <div style="position:absolute;left:50%;bottom:0;width:min(84vw,1100px);height:130%;transform:translateX(-50%) rotateX(24deg);transform-origin:50% 100%;overflow:hidden;-webkit-mask-image:linear-gradient(to top,#000 55%,transparent 92%);mask-image:linear-gradient(to top,#000 55%,transparent 92%)">
+      <div style="position:absolute;left:50%;bottom:0;width:98vw;height:130%;transform:translateX(-50%) rotateX(24deg);transform-origin:50% 100%;overflow:hidden;-webkit-mask-image:linear-gradient(to top,#000 55%,transparent 92%);mask-image:linear-gradient(to top,#000 55%,transparent 92%)">
         <div id="champRoll" style="position:absolute;left:0;right:0;top:100%;text-align:center;${gold};font-size:min(7.5vw,12vh);line-height:1.9">
-          <div style="display:inline-grid;grid-template-columns:auto auto;column-gap:1.2em;text-align:left">${EV.roll.map(([y, n]) => `<span style="opacity:.75">${y}</span><span>${esc(n)}</span>`).join('')}
+          <div style="display:inline-grid;grid-template-columns:auto auto;column-gap:1.2em;text-align:left;white-space:nowrap">${EV.roll.map(([y, n]) => `<span style="opacity:.75">${y}</span><span>${esc(n)}</span>`).join('')}
           <div style="grid-column:1/3;text-align:center;color:#fff6d6;font-weight:700"><span style="opacity:.75;margin-right:1.2em">TONIGHT</span>${esc(ctx.champ.name)}</div></div></div></div></div>
     <div class="st" id="cs4"><div style="text-align:center;${gold}">
       <div style="font-size:min(5vw,9vh);letter-spacing:.3em;opacity:.85">TONIGHT</div><div style="font-size:min(8vw,14vh);font-weight:700;letter-spacing:.15em">${esc(ctx.champ.name)}</div></div></div>

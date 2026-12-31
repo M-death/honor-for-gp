@@ -14,7 +14,7 @@ for f in [root / 'hfgp3d/runtime/rig_rest.json', *sorted(f for f in (root / 'hfg
     parts.append(f'  "{f.parent.name}/{f.name}": "' + base64.b64encode(f.read_bytes()).decode('ascii') + '"')
 # d376: the venue paint sheets (hfgp3d/liveries/<venue>/livery.json + its images, hfgp-livery-v1) — small flat PNGs
 for f in sorted((root / 'hfgp3d/liveries').glob('*/*.*')):
-    if f.suffix.lower() in ('.json', '.png', '.jpg', '.jpeg', '.webp'):
+    if f.suffix.lower() in ('.json', '.png', '.jpg', '.jpeg', '.webp') and f.stat().st_size < 400_000:   # d452: the big photo sheets (尾村GP 金・銀) load over the network
         parts.append(f'  "liveries/{f.parent.name}/{f.name}": "' + base64.b64encode(f.read_bytes()).decode('ascii') + '"')
 (root / 'js/hfgp3d-glb.js').write_text(
     '// 3D（新モデル）の GLB（hfgp3d/mobile）をそのまま埋め込んだもの。tools/embed_hfgp3d.py で作り直す。\n'

@@ -42,6 +42,7 @@
 
 - 単位はメートル。+x は2D画面の右（1M側）、**+y は2D画面の下**。3Dの上向き+Yの座標系に直すときは y の符号に注意してください。
 - `heading` 0 で艇は +x を向き、+ は +y 側へ回ります（2D画面では時計回り）。進む方向は `heading + slip` です。
+- `drawYaw`（d574〜、`formatFeatures` に `draw-yaw-v1`）: 画面で描いた艇の向き − `heading`（rad）。描く向きは `heading + drawYaw`、進む向きに対する見た目の横向きは `slip − drawYaw` です。この項目があるログでは、下の式で計算せずにこの値を使ってください（`header.view.driftView.no3d` が true の時は、3Dでは 0）。
 - `bank` は + が右下がり。ゲームの3D表示は艇を −bank（±0.65 rad で止める）で傾けています。
 - 場は `header.venue.venueId` で見分けます（d235〜）。今は2つです。
   - `standard`（courseVersion 1）：練習コース。

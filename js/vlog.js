@@ -5,16 +5,16 @@
    It lives in memory for the race on screen only. It becomes a file only when リプレイ保存 is pressed on the result,
    and it is dropped the moment the player moves on — no history, nothing in localStorage / IndexedDB / anywhere.
    It only reads the race: no RNG (simRandom / Math.random), no writes to boats, rows or the fleet. */
-const VLOG = { formatFeatures: ['highlights-v1', 'boat-livery-v1', 'trim-pop-v1', 'racer-profile-v1', 'hull-size-v1', 'gone-v1', 'night-v1', 'evening-v1', 'venue-geometry-v1', 'venue-layout-v1', 'race-info-v1', 'sky-v1', 'turn-mark-motion-v1', 'hit-target-v1', 'rider-motion-v1', 'turn-mark-spin-signed-v1', 'helmet-id-v1', 'crowd-v1'], hz: 60, pre: 20, post: 5, maxMiB: 32, chunk: 600, format: 'hfgp-video-replay', formatVersion: 1,
+const VLOG = { formatFeatures: ['highlights-v1', 'boat-livery-v1', 'trim-pop-v1', 'racer-profile-v1', 'hull-size-v1', 'gone-v1', 'night-v1', 'evening-v1', 'venue-geometry-v1', 'venue-layout-v1', 'race-info-v1', 'sky-v1', 'turn-mark-motion-v1', 'hit-target-v1', 'rider-motion-v1', 'turn-mark-spin-signed-v1', 'helmet-id-v1', 'crowd-v1', 'draw-yaw-v1'], hz: 60, pre: 20, post: 5, maxMiB: 32, chunk: 600, format: 'hfgp-video-replay', formatVersion: 1,
   audioProfileId: 'hfgp-engine-d164', modelSpecId: 'boat3d-d163',    // d236: venue fields come from VENUE (練習コース: 'standard' v1, 住之江: 'suminoe' v2)
   contactGap: 0.25, contactMinJ: 0.05, bumpEv: 0.3, landEv: 0.5, waitPost: 3 };
-const VL_FIELDS = ['x', 'y', 'heading', 'v', 'bank', 'slip', 'hop', 'wil', 'porp', 'roll', 'pitch', 'steer', 'thr', 'splashK', 'rpm', 'vl', 'yaw', 'wakeBump', 'flags', 'lap', 'rank', 'fx', 'fy', 'hv', 'landV', 'progress'];
+const VL_FIELDS = ['x', 'y', 'heading', 'v', 'bank', 'slip', 'hop', 'wil', 'porp', 'roll', 'pitch', 'steer', 'thr', 'splashK', 'rpm', 'vl', 'yaw', 'wakeBump', 'flags', 'lap', 'rank', 'fx', 'fy', 'hv', 'landV', 'progress', 'drawYaw'];   // drawYaw d574 (まえ: 見た目の角度も残して): new fields only at the end — the code below goes by position
 const VL_NF = VL_FIELDS.length;
 // d372 turn-mark-motion-v1: after the boats, each sample carries the two marks' pose (race.js markPose), written out as turnMarkFrames
 const VL_MKF = ['dx', 'dy', 'dz', 'qx', 'qy', 'qz', 'qw', 'spin'], VL_MKN = 2;
 const vlStride = R => R.nb * VL_NF + VL_MKN * VL_MKF.length;
 // decimals kept in the file for each field (null = whole number)
-const VL_DEC = [2, 2, 3, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 3, 3, null, null, null, 2, 2, 3, 3, 2];
+const VL_DEC = [2, 2, 3, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 3, 3, null, null, null, 2, 2, 3, 3, 2, 3];
 const VL_ANGLE = new Set([2, 5]);                 // heading, slip: interpolate the short way round ±π
 const VL_STEP = new Set([18, 19, 20, 21, 22]);    // flags, lap, rank, fx, fy: never blended, nearest step
 const VL_FLAG = { capHull: 1, fallen: 2, retired: 4, dq: 8, flying: 16, finished: 32, relegated: 64, player: 128, jump: 256, gone: 512 };
@@ -54,7 +54,7 @@ VR = (() => {
     } else { fl |= VL_FLAG.player; if (ta.done) fl |= VL_FLAG.finished; }
     const v = [b.x, b.y, b.a, b.v, b.bank || 0, b.slip || 0, b.hop || 0, b.wil || 0, b.porp || 0, inp.roll || 0, inp.pitch || 0, inp.steer || 0, inp.thr || 0,
       b.splashK || 0, engineRpm(b, inp.thr || 0), b.vl || 0, b.yaw || 0, b.wakeBump || 0, fl, r ? r.laps : lap.n, rankOf(row),
-      b.fallen ? b.fx : NaN, b.fallen ? b.fy : NaN, b.hv || 0, b.landV || 0, r ? r.prog : NaN];
+      b.fallen ? b.fx : NaN, b.fallen ? b.fy : NaN, b.hv || 0, b.landV || 0, r ? r.prog : NaN, typeof driftViewRaw === 'function' ? driftViewRaw(b) : 0];
     if (r && r.gone) v.forEach((_, i) => { if (i > 1 && i !== 18) v[i] = i === 21 || i === 22 || i === 25 ? NaN : 0; });   // d216: off the water — only where it left (x, y) and the flags
     for (let i = 0; i < VL_NF; i++) out[o + i] = i === 21 || i === 22 || i === 25 ? fin(v[i]) : (Number.isFinite(v[i]) ? v[i] : 0);
   }
@@ -350,7 +350,7 @@ VR = (() => {
         const o = k * VL_NF, fl = V[o + 18];
         const v = V[o + 3] * Math.exp(-dt * 0.45), a = V[o + 2];
         V[o] += Math.cos(a) * v * dt; V[o + 1] += Math.sin(a) * v * dt; V[o + 3] = v;
-        V[o + 16] *= Math.exp(-dt * 3); V[o + 2] += V[o + 16] * dt; V[o + 15] *= Math.exp(-dt * 3);
+        V[o + 16] *= Math.exp(-dt * 3); V[o + 2] += V[o + 16] * dt; V[o + 15] *= Math.exp(-dt * 3); V[o + 26] *= Math.exp(-dt * 3);
         V[o + 11] = 0; V[o + 12] = 0; V[o + 9] *= Math.exp(-dt * 2); V[o + 10] *= Math.exp(-dt * 2);
         V[o + 4] *= Math.exp(-dt * 2); V[o + 5] *= Math.exp(-dt * 3); V[o + 13] = 0; V[o + 17] = 0; V[o + 6] = 0; V[o + 7] = 0; V[o + 23] = 0;
         V[o + 14] = fl & (VL_FLAG.capHull | VL_FLAG.fallen) ? 0 : engineRpm({ v, turnLoadV: 0 }, 0);
@@ -410,15 +410,16 @@ VR = (() => {
       entries: ents, playerNo: R.solo ? 1 : fleet.playerNo || null, conditions: env,
       venue: { name: VENUE.name, venueId: VENUE.id, courseVersion: VENUE.courseVersion, markX: MK, startLineX: 0, startLineK: VENUE.slitK, stand: VENUE.stand, back: VENUE.back, behind1: VENUE.behind1, behind2: VENUE.behind2, outline: VENUE_OUTLINE.map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]), laneYAtSlit: LANE.ys, ...venueLayout() },   // d235 venue-geometry-v1, d250 venue-layout-v1
       units: { x: 'm, +x = right on the 2D screen (toward 1M)', y: 'm, +y = down on the 2D screen', heading: 'rad, 0 = +x, positive turns toward +y', v: 'm/s along the heading',
-        bank: 'rad, + = right side down', slip: 'rad, travel direction minus heading', roll: '-1..1 rider lean (+ = right)', pitch: '-1..1 rider posture (+ = crouched, - = sat up)',
+        bank: 'rad, + = right side down', slip: 'rad, travel direction minus heading', drawYaw: 'rad, drawn hull angle minus heading: the game draws the hull at heading + drawYaw, so it looks slip - drawYaw sideways to its travel (looks only; the short shudder of a shove is not in it; when header.view.driftView.no3d is true the 3D views drew the plain heading)', roll: '-1..1 rider lean (+ = right)', pitch: '-1..1 rider posture (+ = crouched, - = sat up)',
         steer: '-1..1 applied rudder', thr: '0..1 applied lever', rpm: '0..1.15 engine pitch index (not revolutions per minute)', vl: 'm/s sideways', yaw: 'rad/s', hop: 'm', hv: 'm/s up', landV: 'm/s at the last landing',
         progress: 'race progress value (not a distance)', t: 's from the big clock reaching zero' },
       // d187 (まえ: everything real size): the hull the race uses for contact and the size the game draws every boat at
       hull: { lengthM: +(BOW_TIP + HULL_STERN).toFixed(2), beamM: 2 * HULL_R, bowTipM: BOW_TIP, sternM: HULL_STERN,
         capsule: { r: HULL_R, aft: HULL_AFT, fwd: HULL_FWD },
         note: 'x along the heading from the boat position (x, y): bow tip +bowTipM, transom -sternM; contact = capsule from -aft to +fwd with radius r. Draw the boat at this size, bow tip on +bowTipM (the motor hangs off the transom).' },
-      view: { willie: typeof WIL_VIEW !== 'undefined' ? { ...WIL_VIEW, formula: 'from willie_start (t=0): nose = t<tKick ? kick·s(t/tKick) : t<tKick+tSettle ? kick+(ride−kick)·s((t−tKick)/tSettle) : ride, s(u)=u²(3−2u); + wob·sin(2π·wobHz·t)·wil; after willie_end nose = ride·wil; lift = h·wil·(0.6+0.4·nose/kick) m (d272)' } : null, driftView: typeof DRIFT_VIEW !== 'undefined' && DRIFT_VIEW.on ? { gain: DRIFT_VIEW.gain, vLo: DRIFT_VIEW.vLo, vHi: DRIFT_VIEW.vHi, max: DRIFT_VIEW.max,
-        formula: 'drawnHeading = heading - clamp(gain * slip * clamp((v - vLo) / (vHi - vLo), 0, 1), -max, max)  (the game draws the hull at this angle; d166)' } : null,
+      view: { willie: typeof WIL_VIEW !== 'undefined' ? { ...WIL_VIEW, formula: 'from willie_start (t=0): nose = t<tKick ? kick·s(t/tKick) : t<tKick+tSettle ? kick+(ride−kick)·s((t−tKick)/tSettle) : ride, s(u)=u²(3−2u); + wob·sin(2π·wobHz·t)·wil; after willie_end nose = ride·wil; lift = h·wil·(0.6+0.4·nose/kick) m (d272)' } : null, bankView: typeof BANK_VIEW !== 'undefined' ? { k: BANK_VIEW.k, formula: 'drawn bank = k * bank (looks only, d569)' } : null, driftView: typeof DRIFT_VIEW !== 'undefined' && DRIFT_VIEW.on ? SLIDE.pick ? { style: SLIDE.pick, ...SLIDE.old[SLIDE.pick],   // d573: an earlier look picked in 設定
+        formula: 'drawnHeading = heading - clamp((gain * slip - lead * yaw) * clamp((v - vLo) / (vHi - vLo), 0, 1), -max, max)  (no3d: the 3D views draw the plain heading)' } : { style: '', gain: 0, vLo: 6, vHi: 9, max: 0, turn: { ...DRIFT_VIEW },
+        formula: 'd572: drawnHeading = heading + e + k; k = the kick of a hard slowdown (turn.snap): dec = (vs - v)/tau with vs = v lagged by tau; hard = clamp((dec - d0)/(d1 - d0), 0, 1), falling no faster than hold per s, while |p| > 0.2, |yaw| >= quiet and v > vMin; k follows sign(p)*min(add*hard, total + sign(p)*slip - |e|) as a spring (w rad/s, damping zUp while hard > 0, zBack after); e is kept per boat (view.js driftViewRaw): p = heading turned since |yaw| was last < quiet for 0.5 s; ve = the top v while |p| < 0.25; target = sign(p) * min(total + sign(p)*slip, add * clamp((ve*3.6 - v0)/(v1 - v0), 0, 1) * smooth(up, |p|) * (1 - smooth(down, |p|))); e moves to it at most rate rad/s; once |yaw| < quiet for 0.15 s it only leaks to 0 at leak rad/s. gain/max 0 = the old formula off' } : null,
         // d175: the bow's trim (d173), with this version's numbers, so an old log keeps its old look if the game is retuned
         trim: { up: TRIM.up, down: TRIM.down, vRef: TRIM.vRef, rate: TRIM.rate, k: TRIM.k, c: TRIM.c, snap: TRIM.snap, snapThr0: 0.4, snapThrK: 0.6, downK: 1.5, min: -0.3, max: 1.2,
           degPerUnit: 8, nose3dRadPerUnit: 0.14, liftMPerUnit: BOUNCE_VIEW.trim,

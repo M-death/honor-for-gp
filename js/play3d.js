@@ -9,7 +9,7 @@ import { buildVenue3d, loadVenueModels, venueReady, CITY3D, cityCredit, cityData
 
 const V3 = { modes: ['2d', 'chase', 'racer', 'top'], names: { '2d': '2D', chase: '追尾', racer: 'レーサー', top: '上空' }, key: 'honorGP.view3d', lastKey: 'honorGP.view3dLast',
   cams: { follow: '追いかけ', close: '拡大', auto: '全艇' },   // d286 (まえ): 表示 2D／3D, then the 視点 inside it; 上空 frames like the 2D カメラ
-  bank: 1.0, px: 6 };
+  bank: typeof BANK_VIEW !== 'undefined' ? BANK_VIEW.k : 1, px: 6 };
 // スマホ (指で操作する端末): lighter everything — the page was being killed for memory on a phone
 const PHONE = (() => { try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; } catch (e) { return false; } })();
 /* d279 3D画質 (まえ: スマホ軽量・スマホリッチ・PC に分ける、水面処理をするかしないか): looks only, the race never sees it.
@@ -436,6 +436,7 @@ function buildWorld() {
     }
   }
   boomLights(g);   // d338
+  startLight(g);   // d567
   // 空中線 (distance marks): a wire over the home straight with flags, square to the stand like the start line
   const dm = new THREE.Group(); dm.name = 'dist';
   for (const [d, col] of DIST_MARKS) {
@@ -625,7 +626,39 @@ function boomLights(g) {
       void main(){ vec2 d = gl_PointCoord - .5; float r = dot(d, d) * 4.; if (r > 1.) discard; float a = op * vI * (1. - r) * (1. - r); gl_FragColor = vec4(col * a, a); }` });
   boomPts = new THREE.Points(geo, mat); boomPts.frustumCulled = false; boomPts.renderOrder = 3; g.add(boomPts);
 }
+/* d567 (まえ 2026-12-30: ターンマークみたいに、はっきりとスタートラインが見えるように): a see-through curtain of light on the start
+   line with a column at each end and a bright strip on the water, until the player's boat has crossed it (view.js
+   startLineLit, 設定 スタートラインの光). It thins out right in front of the camera, so passing through it doesn't flash */
+const STLIGHT = { H: 9, W: .6, R: .45, minK: .009, col: 0xff5ad8, colDay: 0xff1fb4, op: { day: .85, evening: .85, night: .8 } };   // (pink: no buoy, distance flag or lamp has it)
+let stLight = null;
+function startLight(g) {
+  const y0 = 2.2, y1 = standY(0), grp = new THREE.Group(); grp.name = 'stlight';
+  const U = { op: { value: .5 }, add: { value: 1 }, col: { value: new THREE.Color(STLIGHT.col) }, H: { value: STLIGHT.H } };
+  const mk = frag => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec3 vP; varying vec2 vU; void main(){ vec4 p = modelMatrix * vec4(position, 1.); vP = p.xyz; vU = uv; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `uniform float op, add, H; uniform vec3 col; varying vec3 vP; varying vec2 vU;
+      void main(){ float d = distance(cameraPosition, vP), near = smoothstep(2., 14., d), h = vU.y * H, a; ${frag} a = clamp(a * op * near, 0., 1.); gl_FragColor = add > .5 ? vec4(col * a, a) : vec4(col, a); }` });
+  const quad = (a, b, c, d, m, ro) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    q.setIndex([0, 1, 2, 0, 2, 3]); const me = new THREE.Mesh(q, m); me.frustumCulled = false; me.renderOrder = ro; grp.add(me); return me; };
+  const up = [];   // (standing parts: not in the 上空 view, where the water only mirrors them)
+  const xa = slitXAt(y0), xb = slitXAt(y1), w = STLIGHT.W, H = STLIGHT.H;
+  const wall = mk('float t = max(.5, d * .009); a = .34 * pow(1. - vU.y, 1.1) * smoothstep(5., 32., d) + .66 * (1. - smoothstep(t * .6, t * 1.4, h));'), strip = mk('a = 1.5 * smoothstep(0., .25, vU.y) * smoothstep(1., .75, vU.y);');
+  up.push(quad([xa, .05, y0], [xb, .05, y1], [xb, H, y1], [xa, H, y0], wall, 3));
+  quad([xa - w, .07, y0], [xb - w, .07, y1], [xb + w, .07, y1], [xa + w, .07, y0], strip, 2);
+  const pm = pillarMat.clone(); pm.uniforms.R.value = STLIGHT.R; pm.uniforms.minK.value = STLIGHT.minK; pm.uniforms.H.value = 30;
+  for (const [x, y] of [[xa, y0], [xb, y1 - .6]]) { const m = new THREE.Mesh(pillarGeo, pm); m.position.set(x, 0, y); m.frustumCulled = false; m.renderOrder = 3; grp.add(m); up.push(m); }
+  grp.visible = false; g.add(grp); stLight = { grp, up, U, mats: [wall, strip, pm], pm, day: null };
+}
+function startLightStep() {
+  const L = stLight; if (!L) return;
+  L.grp.visible = typeof startLineLit === 'function' && startLineLit(); if (!L.grp.visible) return;
+  for (const m of L.up) m.visible = mode !== 'top';
+  const day = tod !== 'night', op = STLIGHT.op[tod] || STLIGHT.op.day; L.U.op.value = op; L.pm.uniforms.op.value = op;
+  if (L.day !== day) { L.day = day; const c = day ? STLIGHT.colDay : STLIGHT.col; for (const u of [L.U, L.pm.uniforms]) { u.add.value = day ? 0 : 1; u.col.value.set(c); }
+    for (const m of L.mats) { m.blending = day ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; } }
+}
 function markStep(dt, rows) {
+  startLightStep();
   if (boomPts) { const dark = tod === 'night' || tod === 'evening'; boomPts.visible = PILLAR.on && dark;
     if (dark) { const U = boomPts.material.uniforms; U.t.value = -time * BOOML.speed; U.op.value = tod === 'night' ? 1 : .7; U.scale.value = renderer ? renderer.getSize(new THREE.Vector2()).y * renderer.getPixelRatio() / 2 / Math.tan(camera.fov * Math.PI / 360) : 400; } }
   if (pillarMat) { const day = tod !== 'night' && tod !== 'evening', U = pillarMat.uniforms; U.op.value = PILLAR.op[tod] || PILLAR.op.day;
@@ -664,9 +697,10 @@ function makeSpray() {
 const boatIds = new WeakMap(); let boatIdN = 0; const boatId = b => { let k = boatIds.get(b); if (k === undefined) { k = boatIdN = boatIdN % 250 + 1; boatIds.set(b, k); } return k; };   // d287: whose drop (the lens ignores its own boat's)
 let sd3 = 7; const r3 = () => (sd3 = (sd3 * 16807) % 2147483647) / 2147483647;
 // one drop at the hull's local (lx forward, ly to the right), thrown with local velocity (vx forward, vy right, up)
+const hullA = b => b.a + (typeof driftView3 === 'function' ? driftView3(b) || 0 : 0);   // d568 尻の流れ: the angle the hull is drawn at (view.js DRIFT_VIEW), looks only
 function drop(b, lx, ly, vx, vy, up, size, life, alpha) {
   const S3 = spray3; if (S3.n >= SPRAY.max) return;
-  const i = S3.n++; S3.who[i] = boatId(b); const c = Math.cos(b.a), s = Math.sin(b.a), bvx = (b.v || 0) * c - (b.vl || 0) * s * 0, bvz = (b.v || 0) * s;
+  const i = S3.n++; S3.who[i] = boatId(b); const ha = hullA(b), c = Math.cos(ha), s = Math.sin(ha), bvx = (b.v || 0) * c - (b.vl || 0) * s * 0, bvz = (b.v || 0) * s;
   S3.P[i * 3] = b.x + lx * c - ly * s; S3.P[i * 3 + 1] = .15 + fin(b.hop); S3.P[i * 3 + 2] = b.y + lx * s + ly * c;
   const U = FX.on ? FX.up : 1, Z = FX.on ? FX.size : 1;
   S3.vx[i] = (vx * c - vy * s) * U + bvx * .35; S3.vz[i] = (vx * s + vy * c) * U + bvz * .35; S3.vy[i] = up * U;
@@ -813,7 +847,7 @@ function wallFeed(b) {
   const rr = lim(fin(b.wakeBump) / SPRAY_SW.full, 0, 1), rUp = 1 + SPRAY_SW.up * rr;
   const turn = sk > .12 && v > 7 && Math.abs(yaw) > .2 ? Math.min(1.3, sk * 1.5) * lim((v - 7) / 8, 0, 1) : 0, slide = sl > 0 && v > 6 ? sl * .5 : 0;
   const k = Math.max(turn, slide); if (k <= .02) { if (L.length && !L[L.length - 1].end) L.push({ ...L[L.length - 1], t: time, k: 0, end: true }); return L; }
-  const side = turn >= slide ? -Math.sign(yaw) || 1 : Math.sign(b.vl) || 1, c = Math.cos(b.a), s = Math.sin(b.a);
+  const side = turn >= slide ? -Math.sign(yaw) || 1 : Math.sign(b.vl) || 1, ha = hullA(b), c = Math.cos(ha), s = Math.sin(ha);
   const x = b.x - .3 * c - side * .7 * s, y = b.y - .3 * s + side * .7 * c, last = L[L.length - 1];
   if (last && !last.end && Math.hypot(x - last.x, y - last.y) < FX.wall.minGap) return L;
   L.push({ x, y, ox: -side * s, oy: side * c, k: Math.min(1.3, k), t: time, d: (last && !last.end ? last.d + Math.hypot(x - last.x, y - last.y) : 0) });
@@ -1168,7 +1202,7 @@ function flagStep(a, row, dt) {
   if (Q === GFX.tiers.lite || mode === 'top' || a.lod > 1) return;
   const f = flagFor(a, a.levels[a.lod], lane); if (!f) return; f.g.visible = true;
   // apparent wind in the boat's own frame (game coords: heading b.a; model: forward −Z, right +X)
-  const ca = Math.cos(b.a), sa = Math.sin(b.a), wx = WX3.ux * WX3.wv - fin(b.v) * ca, wy = WX3.uy * WX3.wv - fin(b.v) * sa;
+  const ha = hullA(b), ca = Math.cos(ha), sa = Math.sin(ha), wx = WX3.ux * WX3.wv - fin(b.v) * ca, wy = WX3.uy * WX3.wv - fin(b.v) * sa;
   const fw = wx * ca + wy * sa, rt = -wx * sa + wy * ca, s = Math.hypot(fw, rt);
   const yaw = Math.atan2(rt, -fw);   // the cloth runs out along local +Z turned by yaw: downwind (right +X, back +Z)
   const k = Math.min(1, dt * FLAG.turnK);
@@ -1234,7 +1268,7 @@ function headEye(t, dt) {
     const head = lv.racer.userData.head || (lv.racer.userData.head = lv.racer.getObjectByName('Head')); if (!head) return null;
     head.updateWorldMatrix(true, false);
     const e = head.matrixWorld.elements, hx = e[12], hy = e[13], hz = e[14];
-    const ca = Math.cos(t.a), sa = Math.sin(t.a);
+    const ta = hullA(t), ca = Math.cos(ta), sa = Math.sin(ta);
     const x = hx + ca * HEADCAM.fwd, z = hz + sa * HEADCAM.fwd, y = hy + HEADCAM.up;
     // how far the head is out to the side of the hull's centre line, against its height over the hull: the body's lean
     const lat = -(hx - t.x) * sa + (hz - t.y) * ca, rise = Math.max(.3, hy - fin(t.hop));
@@ -1253,7 +1287,7 @@ function helmetCam(shot) {
     const row = targetRow(), t = row.b, a = actorFor(row), lv = a && a.levels[a.lod]; if (!lv || !lv.racer) return false;
     const head = lv.racer.userData.head || (lv.racer.userData.head = lv.racer.getObjectByName('Head')); if (!head) return false;
     head.updateWorldMatrix(true, false); const e = head.matrixWorld.elements, hx = e[12], hy = e[13], hz = e[14];
-    const ca = Math.cos(t.a), sa = Math.sin(t.a), u = lim((performance.now() - shot.t0) / 1000, 0, 1.2) / 1.2, d = HELMCAM.d - HELMCAM.push * u, sd = shot.side * HELMCAM.side;
+    const ta = hullA(t), ca = Math.cos(ta), sa = Math.sin(ta), u = lim((performance.now() - shot.t0) / 1000, 0, 1.2) / 1.2, d = HELMCAM.d - HELMCAM.push * u, sd = shot.side * HELMCAM.side;
     camera.up.set(0, 1, 0); camera.near = .05; camera.far = 1500; camera.fov = HELMCAM.fov;
     camera.position.set(hx + ca * d - sa * sd, hy + HELMCAM.up, hz + sa * d + ca * sd);
     camera.lookAt(hx, hy - .02, hz);
@@ -1783,7 +1817,7 @@ function frame3d(now) {
     const nose = cm ? cm.nose : lim((typeof willieMotion === 'function' ? willieMotion(b).nose : (b.wil || 0) * .30) + (b.trim || 0) * .14 + (b.porp || 0) * .045 * Math.sin(time * 18) + (b.hv || 0) * .025, -.12, .75);
     const rb = typeof rideBob === 'function' ? rideBob(b) : { h: 0, nose: 0 };   // d266 走りの揺れ (looks only)
     const sw = swellH(b.x, b.y), swN = sw ? (swellH(b.x + Math.cos(b.a) * 1.5, b.y + Math.sin(b.a) * 1.5) - swellH(b.x - Math.cos(b.a) * 1.5, b.y - Math.sin(b.a) * 1.5)) / 3 : 0;   // d300 riding the swell
-    a.setGameTransform({ x: b.x, y: b.y, hop: cm ? cm.hop + sw : fin(b.hop) + rb.h + sw + (typeof willieMotion === 'function' ? willieMotion(b).h * .5 : 0), modelYaw: -Math.PI / 2 - b.a, modelBank: cm ? cm.bank : lim(b.bank, -.65, .65) * V3.bank, nose: cm ? cm.nose : nose + rb.nose + swN + (typeof tiltNoseDeg === 'function' ? tiltNoseDeg(b, inp.thr) * D2R : 0) });   // d420 チルトの浮き
+    a.setGameTransform({ x: b.x, y: b.y, hop: cm ? cm.hop + sw : fin(b.hop) + rb.h + sw + (typeof willieMotion === 'function' ? willieMotion(b).h * .5 : 0), modelYaw: -Math.PI / 2 - (cm ? b.a : hullA(b)), modelBank: cm ? cm.bank : lim(b.bank, -.65, .65) * V3.bank, nose: cm ? cm.nose : nose + rb.nose + swN + (typeof tiltNoseDeg === 'function' ? tiltNoseDeg(b, inp.thr) * D2R : 0) });   // d420 チルトの浮き
     const dist = Math.hypot(b.x - camera.position.x, b.y - camera.position.z) || 1;
     a.chooseLOD((mode === 'top' ? 3.3 * (cam.S || 20) : 3.3 * focal / dist) * lodK);
     // d280 (まえ: モンキーターンやウィリーターンの姿勢): the replay's 0.28 turn poses — 体重移動 smoothed over ~0.2 s, モンキー
@@ -1802,7 +1836,7 @@ function frame3d(now) {
   for (const gh of ghostActors.values()) gh.root.visible = false;
   if (typeof taGhostsNow === 'function') for (const { b, kind } of taGhostsNow()) {
     const a = ghostActor(kind);
-    a.setGameTransform({ x: b.x, y: b.y, hop: 0, modelYaw: -Math.PI / 2 - b.a, modelBank: 0, nose: 0 });
+    a.setGameTransform({ x: b.x, y: b.y, hop: 0, modelYaw: -Math.PI / 2 - hullA(b), modelBank: 0, nose: 0 });
     a.chooseLOD((mode === 'top' ? 3.3 * (cam.S || 20) : 3.3 * focal / (Math.hypot(b.x - camera.position.x, b.y - camera.position.z) || 1)) * lodK);
     a.updatePose({ pitch: .8, propAngle: time * 60 }); a.root.visible = true;   // d403: ghosts ride 伏せ (pitch 0 is now the upright 正座)
   }

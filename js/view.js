@@ -313,6 +313,24 @@ function drawNightWater(S) {
   }
   ctx.restore();
 }
+// d567 (まえ 2026-12-30: ターンマークみたいに、はっきりとスタートラインが見えるように。選択項目で): the start line is lit
+// (2D: a glowing solid line; 3D: play3d.js startLight) from the 待機 until the player's own boat is over it — not in a replay
+const STLINE = { key: 'honorGP.startLight', on: true };
+try { STLINE.on = localStorage.getItem(STLINE.key) !== 'off'; } catch (e) {}
+{ const el = $('startLight'); if (el) { el.value = STLINE.on ? 'on' : 'off'; el.addEventListener('change', e => {
+  STLINE.on = e.target.value !== 'off'; try { localStorage.setItem(STLINE.key, e.target.value); } catch (x) {} }); } }
+function startLineLit() {
+  if (!STLINE.on || (typeof RPV !== 'undefined' && RPV.on) || (SS.phase !== 'count' && SS.phase !== 'entry')) return false;
+  const r = typeof playerRow === 'function' ? playerRow() : null;
+  return !(r && r.st != null);
+}
+function drawStartLight(S) {
+  if (!startLineLit()) return;
+  const x0 = slitXAt(2), y1 = standY(0), x1 = slitXAt(y1), w = Math.max(.35, 3 * DPR / S), k = isNight() ? .95 : .8;
+  ctx.save(); ctx.setLineDash([]); ctx.lineCap = 'round';
+  for (const [m, a] of [[7, .14], [3.5, .25], [1, k]]) { ctx.strokeStyle = m === 1 ? `rgba(255,120,220,${a})` : `rgba(255,60,200,${a})`; ctx.lineWidth = w * m; ctx.beginPath(); ctx.moveTo(x0, 2); ctx.lineTo(x1, y1); ctx.stroke(); }
+  ctx.restore();
+}
 // d250 (まえ: ナイトだと仮線が見えにくい、ターンマークがいつ来るかわからん): over the night darkness, the guide lines
 // (start line, the line through each mark, the dashed line 20 m before it, the turning rings) and the marks glow softly
 function drawNightGuides(g = ctx, o = {}) {   // d286: also painted once into the 3D 上空 view (play3d.js: own blur, no buoys)
@@ -631,6 +649,7 @@ function draw() {
   }
 
   if (isNight()) { drawNightWater(S); drawNightGuides(); }
+  drawStartLight(S);
   // spray
   for (let i = spray.length - 1; i >= 0; i--) {
     const s = spray[i], age = time - s.t;
@@ -812,11 +831,54 @@ function boatBounce(b) {
 /* 尻の流れ (d166, まえ): drawn only — the race, the hull's collision shape and the CPU are untouched. Coming into a turn
    fast, the stern is drawn swung further out than the physics slide (the bow pointed further in, toward the mark);
    as the boat slows through the turn it settles back onto the real angle. */
-const DRIFT_VIEW = { on: true, gain: 2.4, vLo: 13, vHi: 17, max: 0.6 };
-const driftViewRaw = b => !DRIFT_VIEW.on || b.cap > 0 ? 0 : -clamp(DRIFT_VIEW.gain * (b.slip || 0) * clamp((b.v - DRIFT_VIEW.vLo) / (DRIFT_VIEW.vHi - DRIFT_VIEW.vLo), 0, 1), -DRIFT_VIEW.max, DRIFT_VIEW.max);
+// d571 (まえ 2026-12-31: 横向いて20〜40度で、進入速度次第／旋回が終わった時の戻すモーションはいらない／判定はそのまま): the extra angle follows how far
+// the hull has turned since the turn began (p, rad): up over `up`, away again over `down` while the hull is still turning in, so the bow never has to
+// swing back out at the exit. How much = the speed the turn was entered at (v0→v1 km/h → 0→add rad); with the real slide on top the boat goes
+// about 20° (slow entry) to 40° (flat out) sideways, never past `total`. Ran on 92 logged turns: the exit swings back no more than the bare hull does
+const DRIFT_VIEW = { on: true, v0: 62, v1: 80, add: 0.45, up: [0.05, 0.6], down: [1.2, 3.0], total: 0.72, rate: 1.3, leak: 0.12, quiet: 0.15,
+  // d572 (まえ 2026-12-31: 急激に減速した場合はこれ以上に尻が流れる、そしてお釣りもでる。綺麗に回る分にはでない): a hard loss of speed in the turn kicks the stern further out,
+  // and when it is over the hull swings back past the line (a loose spring). Clean flat-out turns stay below d0 (m/s², lagged) in the logs, so they never reach d0
+  snap: { d0: 5.8, d1: 8.5, tau: 0.3, hold: 2.5, add: 0.4, total: 1.05, w: 8, zUp: 0.9, zBack: 0.2, vMin: 4 } };
+// d569 (まえ 2026-12-31: 滑りはいい感じ、傾きが強い。実際はあまり傾かない): the bank is DRAWN at this share of the physics' b.bank (max .5 rad = 29° → about 11°).
+// Looks only: grip, drag and spray still use the full b.bank, and so does the bank mark on the 姿勢 pad
+const BANK_VIEW = { k: 0.4 };
+// d573 (まえ 2026-12-31: 今のを採用、以前のにもすぐ戻せるように。設定に入れてもいい): 設定「横滑りの見た目」. '' = DRIFT_VIEW above; the others are the earlier looks,
+// all of one formula (slip and yaw, no memory). no3d: that version swung the hull in the 2D view only. Looks only, whichever is picked
+const SLIDE = { key: 'honorGP.slide', pick: '', old: {
+  light: { gain: 0.45, vLo: 2, vHi: 5, max: 0.2, lead: 0 },        // d570
+  big: { gain: 1.8, vLo: 6, vHi: 9, max: 0.55, lead: 0.3 },        // d568
+  first: { gain: 2.4, vLo: 13, vHi: 17, max: 0.6, lead: 0, no3d: true } } };   // …d567
+try { const v = localStorage.getItem(SLIDE.key); if (v && Object.hasOwn(SLIDE.old, v)) SLIDE.pick = v; } catch (e) {}
+{ const el = document.getElementById('slideSel');
+  if (el) { el.value = SLIDE.pick; el.addEventListener('change', () => { SLIDE.pick = Object.hasOwn(SLIDE.old, el.value) ? el.value : ''; try { localStorage.setItem(SLIDE.key, SLIDE.pick); } catch (e) {} }); } }
+const driftSt = new WeakMap(), driftStep = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+function driftViewRaw(b) {   // kept per boat, moved on once per picture by the race clock (the replay's too); a jump in time starts it afresh
+  const D = DRIFT_VIEW; if (!D.on || b.cap > 0) return 0;
+  if (b.viewYaw != null) return b.viewYaw;   // a replayed boat: as recorded (d574)
+  const O = SLIDE.old[SLIDE.pick];
+  if (O) return -clamp((O.gain * (b.slip || 0) - O.lead * (b.yaw || 0)) * clamp((b.v - O.vLo) / (O.vHi - O.vLo), 0, 1), -O.max, O.max);
+  let q = driftSt.get(b); const dt = q ? time - q.t : 0;
+  if (!q || dt < 0 || dt > 0.5) { q = { t: time, a: b.a, p: 0, ve: b.v || 0, e: 0, qt: 0, vs: b.v || 0, k: 0, kv: 0, hd: 0 }; driftSt.set(b, q); return 0; }
+  if (dt === 0) return q.e + q.k;
+  const yaw = b.yaw || 0, slip = b.slip || 0, dA = Math.atan2(Math.sin(b.a - q.a), Math.cos(b.a - q.a)); q.t = time; q.a = b.a;
+  q.qt = Math.abs(yaw) < D.quiet ? q.qt + dt : 0; if (q.qt > 0.5) q.p = 0;
+  q.p += dA; const p = Math.abs(q.p), sg = Math.sign(q.p);
+  if (p < 0.25) q.ve = p < 0.02 ? b.v || 0 : Math.max(q.ve, b.v || 0);
+  // the kick: how hard the speed is dropping right now (against its own lagging average), only while the hull is turning in
+  const S = D.snap, dec = (q.vs - (b.v || 0)) / S.tau; q.vs += ((b.v || 0) - q.vs) * (1 - Math.exp(-dt / S.tau));
+  const hard = q.hd = p > 0.2 && q.qt === 0 && (b.v || 0) > S.vMin ? clamp((dec - S.d0) / (S.d1 - S.d0), Math.max(0, q.hd - S.hold * dt), 1) : 0;
+  const kT = hard > 0 ? sg * Math.min(S.add * hard, Math.max(0, S.total + sg * slip - Math.abs(q.e))) : 0;
+  for (let n = Math.ceil(dt * 60 - 0.01) || 1, h = dt / n; n > 0; n--) { q.kv += (S.w * S.w * (kT - q.k) - 2 * (hard > 0 ? S.zUp : S.zBack) * S.w * q.kv) * h; q.k += q.kv * h; }
+  if (!hard && Math.abs(q.k) < 0.002 && Math.abs(q.kv) < 0.01) q.k = q.kv = 0;
+  if (q.qt > 0.15) { q.e -= Math.sign(q.e) * Math.min(Math.abs(q.e), D.leak * dt); return q.e + q.k; }
+  const room = Math.max(0, D.total + sg * slip);   // (a slide out of a left turn, p < 0, has slip > 0)
+  const T = sg * Math.min(room, D.add * clamp((q.ve * 3.6 - D.v0) / (D.v1 - D.v0), 0, 1) * driftStep(D.up[0], D.up[1], p) * (1 - driftStep(D.down[0], D.down[1], p)));
+  q.e += clamp(T - q.e, -D.rate * dt, D.rate * dt); return q.e + q.k;
+}
 // d176: a boat just shoved by another shudders for a moment (looks only)
 const SHOVE_VIEW = { amp: 0.09, hz: 7 };
 const driftViewA = b => driftViewRaw(b) + (b.shoveT > 0 && !(b.cap > 0) ? SHOVE_VIEW.amp * clamp(b.shoveT / SHOVE.t, 0, 1) * Math.sin(time * Math.PI * 2 * SHOVE_VIEW.hz) : 0);
+const driftView3 = b => b.viewYaw != null ? b.viewNo3d ? 0 : driftViewA(b) : SLIDE.pick && SLIDE.old[SLIDE.pick].no3d ? 0 : driftViewA(b);   // the 3D views (play3d.js hullA)
 function drawBoatAt(b, inp, sty, focused) {
   ctx.save();
   const da = b.a + driftViewA(b);
@@ -924,7 +986,7 @@ function drawBoatAt(b, inp, sty, focused) {
   const drew3D = window.Boat3D && Boat3D.draw(ctx, b);
   if (!drew3D) {
   const hullSprite = boatSprite(sty, b.cap > 0 && !b.fallen);
-  const bk = b.cap > 0 ? 0 : clamp((b.bank || 0) / BANK.max, -1, 1);   // 艇の傾き (d158): seen from above a banked hull narrows and its bottom shows on the high side
+  const bk = b.cap > 0 ? 0 : clamp(BANK_VIEW.k * (b.bank || 0) / BANK.max, -1, 1);   // 艇の傾き (d158): seen from above a banked hull narrows and its bottom shows on the high side
   ctx.save(); ctx.translate(0, bk * 0.18); ctx.scale(1, 1 - Math.abs(bk) * 0.22);
   ctx.drawImage(hullSprite, -2.65, -1.1, 5.3, 2.2);
   if (Math.abs(bk) > 0.08) {

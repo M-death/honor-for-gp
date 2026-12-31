@@ -21,5 +21,7 @@ for (let i = 0; i < 6; i++) {
 }
 const cz = +(q.get('dist') || 9.5); cam.position.set(0, 3.2 * cz / 9.5, cz); cam.lookAt(0, .5, 0); cam.fov = cz > 12 ? 30 : 40; cam.updateProjectionMatrix();
 if (set.livery && (q.get('livery') || 'practice') !== 'lane') { await set.livery(q.get('livery') || 'practice'); await new Promise(ok => setTimeout(ok, 50)); }
+// d411: ?helmet=umi puts the official helmet design on every racer (the female ones are the check for 羽美); ?helmet=umi_f = females only
+const hq = q.get('helmet'); if (hq) { const id = hq.replace(/_f$/, ''); for (const a of window.actors) if (!hq.endsWith('_f') || a.sex === 'f') a.setHelmet(id); for (const sx of ['m', 'f']) await set.helmet(id, sx).catch(() => null); await new Promise(ok => setTimeout(ok, 80)); }
 r.render(sc, cam); window.done = true;
 </script>
