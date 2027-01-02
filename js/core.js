@@ -11,7 +11,7 @@ let VR = null;   // 動画用ログ (vlog.js) — null until it loads
 const D2R = Math.PI / 180;
 const $ = id => document.getElementById(id);
 // 版: shown on the start screen and written into the logs. Bump it with every update (dNNN).
-const GAME_VER = 'd574';
+const GAME_VER = 'd575';
 if ($('verTag')) $('verTag').textContent = GAME_VER;
 const cv = $('cv'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
@@ -97,7 +97,9 @@ const venueDevOn = () => { try { return typeof TRIAL === 'undefined' && !/honor-
 const VENUE_LIST = ['standard', 'suminoe', ...VENUE_DEV];   // (VENUE_DEV ones are dropped where venueDevOn() is false: venueAllowed)
 // d488 (まえ 2026-12-26: 開発版から前回のGPモードと王村を抜いて): closed venues — in no menu anywhere; GPモード・GPシリーズ・GPの開発用ボタン go with 王村.
 // Old replay logs still play on their own water (setVenue's 3rd argument). To open it again: take the id out of VENUE_OFF.
-const VENUE_OFF = ['omura'];
+const VENUE_OFF = [];   // d575 (まえ 2027-01-02: 開発版で大村を選べるように): 王村 is open again on the development copy; the trial build puts 'omura' back (tools/build_trial.py)
+const GP_MODE_OPEN = false;   // d575: GPモード・GPシリーズ・GPの開発用ボタン stay closed on their own (they used to go with the venue)
+const gpModeOpen = () => GP_MODE_OPEN && venueAllowed('omura');
 const venueAllowed = id => !!VENUES_GEO[id] && !VENUE_OFF.includes(id) && (!VENUE_DEV.includes(id) || venueDevOn());
 let VENUE = VENUES_GEO.standard;
 // d384 (まえ: 本編は塗装を選べる、体験版はその時の本編に合わせて版ごとに固定。好きな画像を貼れて制御できなくなるのは避ける): only the

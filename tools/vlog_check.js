@@ -5,6 +5,8 @@
 // the 60 Hz times, the events and the sizes — and refuses a file that does not add up instead of guessing.
 const fs = require('fs'), zlib = require('zlib');
 const FIELDS = ['x', 'y', 'heading', 'v', 'bank', 'slip', 'hop', 'wil', 'porp', 'roll', 'pitch', 'steer', 'thr', 'splashK', 'rpm', 'vl', 'yaw', 'wakeBump', 'flags', 'lap', 'rank', 'fx', 'fy', 'hv', 'landV', 'progress'];
+// fields added since (always at the end, in this order, each with its name in formatFeatures); null is not allowed in them
+const ADDED = [['drawYaw', 'draw-yaw-v1']];
 const LIMIT = { bytes: 64 * 1048576, frames: 60 * 60 * 20, events: 200000, boats: 6 };
 const fail = msg => { console.error('NG: ' + msg); process.exit(1); };
 const path = process.argv[2];
@@ -18,7 +20,13 @@ let o;
 try { o = JSON.parse(buf.toString('utf8')); } catch (e) { fail('not JSON: ' + e.message); }
 if (o.format !== 'hfgp-video-replay') fail(`format is "${o.format}", not hfgp-video-replay`);
 if (o.formatVersion !== 1) fail(`formatVersion ${o.formatVersion} is not supported by this reader (1)`);
-if (!Array.isArray(o.fields) || o.fields.length !== FIELDS.length || o.fields.some((f, i) => f !== FIELDS[i])) fail('fields do not match version 1');
+if (!Array.isArray(o.fields) || o.fields.length < FIELDS.length || FIELDS.some((f, i) => f !== o.fields[i])) fail('fields do not match version 1');
+o.fields.slice(FIELDS.length).forEach((f, i) => {
+  if (!ADDED[i] || ADDED[i][0] !== f) fail(`field ${FIELDS.length + i} "${f}" is not known (expected ${ADDED[i] ? ADDED[i][0] : 'none'})`);
+  if (!(o.formatFeatures || []).includes(ADDED[i][1])) fail(`field ${f} without ${ADDED[i][1]} in formatFeatures`);
+  FIELDS.push(f);
+});
+for (const [f, n] of ADDED) if ((o.formatFeatures || []).includes(n) && !o.fields.includes(f)) fail(`${n} in formatFeatures but no field ${f}`);
 if (!Array.isArray(o.boatOrder) || !o.boatOrder.length || o.boatOrder.length > LIMIT.boats) fail('bad boatOrder');
 const T = o.timing || {};
 if (T.sampleHz !== 60) fail('sampleHz is not 60');

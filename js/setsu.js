@@ -1009,7 +1009,7 @@ function setsuNameUi(gp) {
 }
 function setsuStart(mode = 'setsu') {
   setsuMode = mode; const qc = mode === 'qc', gp = mode === 'gp' || qc;
-  const sv = setsuLoad(), saved = sv && (gp ? sv.grade === mode : !['gp', 'qc'].includes(sv.grade)) && !(sv.grade === 'gps' && !venueAllowed('omura')) ? sv : null;   // d488: GPシリーズ is closed with 王村
+  const sv = setsuLoad(), saved = sv && (gp ? sv.grade === mode : !['gp', 'qc'].includes(sv.grade)) && !(sv.grade === 'gps' && !gpModeOpen()) ? sv : null;   // d488: GPシリーズ is closed with 王村
   $('setsuResume').hidden = !saved;
   $('setsuNewH').innerHTML = qc ? '<small>期間限定</small>クイーンズグランプリ' : gp ? '<small>期間限定</small>GRAND PRIX' : '<small>節間モード</small>6日間の開催に参加';
   $('setsuNewP').textContent = qc ? '開催3日目から。女子賞金上位12人が3日間のトライアル（3〜5日目、毎日 11R・12R の2レース、1日1走）で得点を競い、上位6人が最終日12Rの女王決定戦へ。会場はなにわ競艇場のナイター。' : gp ? '賞金上位18人によるトライアル1st・2nd、そしてグランプリ優勝戦へ。賞金順位を選んで出場します（18位は宇城 速水）。シリーズ戦も同時開催。' : '前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。';
@@ -1037,13 +1037,13 @@ if (typeof document !== 'undefined' && document.getElementById('setsu')) {
   $('setsuResume').addEventListener('click', () => { $('setsuNewBox').hidden = true; setsu = setsuLoad(); setsuTab = 'ban'; setsuPre = null; setsuOpen(); });
   $('setsuSex').addEventListener('change', e => { $('setsuWt').value = e.target.value === 'f' ? '48' : '53'; });
   // d426 GPモード: 賞金順位 is asked only for it; the mode needs 大村, so it is there only where the venue is (dev for now, the pre-GP release later)
-  $('pmGP').hidden = !(typeof venueAllowed === 'function' && venueAllowed('omura'));
+  $('pmGP').hidden = !(typeof gpModeOpen === 'function' && gpModeOpen());
   $('pmGP').addEventListener('click', () => { if (fleet) quitFleet(); setsuStart('gp'); });
   if ($('pmQC')) $('pmQC').addEventListener('click', () => { if (fleet) quitFleet(); setsuStart('qc'); });   // d478 女子賞金王決定戦
-  if ($('pmChampPv')) { $('pmChampPv').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura')); $('pmChampPv').addEventListener('click', () => champPreview()); }
+  if ($('pmChampPv')) { $('pmChampPv').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && gpModeOpen()); $('pmChampPv').addEventListener('click', () => champPreview()); }
   if ($('pmQcPv')) { $('pmQcPv').hidden = !(typeof venueDevOn === 'function' && venueDevOn()); $('pmQcPv').addEventListener('click', () => qcEndPreview()); }   // d542 開発版だけ   // d449 開発版だけ
-  if ($('pmRealGP')) { $('pmRealGP').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura')); $('pmRealGP').addEventListener('click', gpRealFinalWatch); }   // d477 開発版だけ
-  { const o = $('setsuGrade').querySelector('option[value="gps"]'); if (o) o.hidden = o.disabled = !(typeof venueAllowed === 'function' && venueAllowed('omura')); }   // d442: GPシリーズ needs 大村 (like the GP button)
+  if ($('pmRealGP')) { $('pmRealGP').hidden = !(typeof venueDevOn === 'function' && venueDevOn() && gpModeOpen()); $('pmRealGP').addEventListener('click', gpRealFinalWatch); }   // d477 開発版だけ
+  { const o = $('setsuGrade').querySelector('option[value="gps"]'); if (o) o.hidden = o.disabled = !(typeof gpModeOpen === 'function' && gpModeOpen()); }   // d442: GPシリーズ needs 大村 (like the GP button)
   $('setsuGrade').addEventListener('change', setsuSync); setsuSync();
   $('setsuNewClose').addEventListener('click', () => { $('setsuNewBox').hidden = true; paused = false; last = performance.now(); });
   // a tap is a user gesture: if full screen was lost somewhere, take it back

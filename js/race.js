@@ -3345,7 +3345,7 @@ const RACE_CLS = [['', 'おまかせ'], ['3', 'B2'], ['2', 'B1'], ['1', 'A2'], [
 // d440 (まえ 2026-12-12: 公開しない開発用に、GPモードの走りと同じ6艇レース): GPクラスのCPU と 宇城 速水（GP）— dev builds only (venueDevOn), with a top motor
 const RACE_CLS_DEV = [['gp', 'GP（開発用）'], ['gp:hayami', '宇城 速水（GP・開発用）']];
 const RACE_GP = { motorDraws: 3 };   // a GP motor: the best of 3 draws for each of 出足・伸び・回り足 (GPモード only hands out the top machines)
-const raceGpOn = () => typeof venueDevOn === 'function' && venueDevOn() && venueAllowed('omura');   // d488: closed with the GPモード
+const raceGpOn = () => typeof venueDevOn === 'function' && venueDevOn() && gpModeOpen();   // d488: closed with the GPモード
 let raceCfg = { no: 1, start: 'pit', tilt: -0.5, cls: [null, null, null, null, null, null], venue: null };   // d236 venue: null = the menu's コース
 try { const c = JSON.parse(localStorage.getItem('honorGP.raceCfg') || 'null'); if (c && c.no >= 1 && c.no <= 6 && Array.isArray(c.cls)) raceCfg = Object.assign(raceCfg, c); } catch (e) {}
 if (raceCfg.venue && !venueAllowed(raceCfg.venue)) raceCfg.venue = 'standard';   // d488: a closed course left over from the last race

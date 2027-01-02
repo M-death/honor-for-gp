@@ -30,8 +30,8 @@ d164 で実装、d171 で見どころ（`formatFeatures: ["highlights-v1"]`）�
 { format: "hfgp-video-replay", formatVersion: 1, formatFeatures: ["highlights-v1"], gameVersion, raceId, createdAt,
   header: { mode, sg, setsu, entryResult, entries[], playerNo, conditions, venue, units, flags, model, audio, effectSeed },
   timing: { sampleHz: 60, requestedStartSec: -20, sampleOriginSec, actualStartSec, actualEndSec, samples, decidedSec, postRoll },
-  boatOrder: [1,2,3,4,5,6], fields: [...26 項目], events: [...], results: {...}, highlights: {...}, terminalSnapshot, quality,
-  frames: [ [t, [艇1の26値], [艇2の26値], …], … ] }
+  boatOrder: [1,2,3,4,5,6], fields: [...27 項目（d573まで 26）], events: [...], results: {...}, highlights: {...}, terminalSnapshot, quality,
+  frames: [ [t, [艇1の値], [艇2の値], …], … ] }
 ```
 
 - `frames` の艇の並びは `boatOrder` の順です。値の並びは `fields` の順です。
@@ -59,7 +59,7 @@ d164 で実装、d171 で見どころ（`formatFeatures: ["highlights-v1"]`）�
 - `effectSeed` は raceId から作ったハッシュです。しぶきなどの演出の乱数に使ってください（ゲームの乱数は進めていません）。
 - `terminalSnapshot` は最後の時刻（決着の5秒後）の全艇の状態です。
 
-### 4.1 フィールド（版1、26項目）
+### 4.1 フィールド（版1、27項目。26 は d574 から）
 
 | # | 名前 | 単位・意味 | 小数 |
 |---|---|---|---|
@@ -89,6 +89,7 @@ d164 で実装、d171 で見どころ（`formatFeatures: ["highlights-v1"]`）�
 | 23 | hv | m/s、上下の速さ | 3 |
 | 24 | landV | m/s、最後の着水の強さ | 3 |
 | 25 | progress | レースの進み具合の値（距離ではない。TAは null） | 2 |
+| 26 | drawYaw | rad、描く艇の向き − heading（d574、`draw-yaw-v1`）。null にはならない | 3 |
 
 位置の精度は 1cm、角度の精度は 0.001 rad（約 0.06 度）です。公式の時刻（ST・ゴール）はイベントの payload に丸めずに入れています。
 
@@ -237,7 +238,13 @@ d164 で実装、d171 で見どころ（`formatFeatures: ["highlights-v1"]`）�
 
 ## 5.5 描く向き（d166）
 
-ゲームはターンの入りで尻の流れを大きく見せるため、艇を `heading` より内側に向けて描いています（物理と当たり判定は `heading` のまま）。式と値は `header.view.driftView` に入っています。動画もゲームと同じ見え方にするなら、この式で描く向きを求めてください。
+ゲームはターンの入りで尻の流れを大きく見せるため、艇を `heading` より内側に向けて描いています（物理と当たり判定は `heading` のまま）。式と値は `header.view.driftView` に入っています。動画もゲームと同じ見え方にするなら、次の順で描く向きを決めてください。
+
+1. `fields` に `drawYaw` があるログ（d574〜、`draw-yaw-v1`）：描く向き = `heading + drawYaw`。式では計算しません。進む向きに対する見た目の横向きは `slip − drawYaw` です。
+2. 無いログ：`header.view.driftView` の式で計算します（d571〜 は `turn` の数値と `formula`、それより前は `gain` ほか）。
+3. `driftView.no3d` が true のときは、3Dでは `heading` のまま描きます。転覆中も振りません。
+
+描く傾きは `bank × header.view.bankView.k`（d569〜、無いログは 1）です。しぶきや音には元の `bank` を使います。
 
 ## 6. 容量と負荷（d164 実測）
 
@@ -271,7 +278,9 @@ d171 から、見どころがあれば件数と top の一覧も表示します�
 
 ## 9. 版の決まり
 
-- fields を足したり並べ替えたりしたら、`formatVersion` を上げます。
+- fields は**最後に足すだけ**です。並べ替え、削除、意味・単位・符号の変更はしません（するなら `formatVersion` を上げます）。
+- 最後に足すときは `formatVersion` は上げず、`formatFeatures` に名前を足します（d574: `draw-yaw-v1`）。読む側は位置ではなく `fields` の名前で探し、知らない項目は無視し、無い項目は決めた代わりの値で動きます。
+- null を入れてよいのは `fx`・`fy`・`progress` だけです。
 - イベントの種類や `highlights` のように、読まなくても他が壊れない追加は版を上げず、`formatFeatures` に名前を足します（d171: `highlights-v1`）。読む側は知らない機能名とイベントの種類を無視してください。
 - 読む側は、知らない版は読まずに止めます（項目数を推測しない）。
 - 3Dモデルの仕様は `header.model.specId`（今は `boat3d-d163`、MODEL_3D.md 参照）、コースは `venue.venueId` と `courseVersion` です。
